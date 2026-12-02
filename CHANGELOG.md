@@ -2,7 +2,7 @@
 
 Les changements notables apportés à Brick Buddy sont consignés ici.
 
-## Non publié
+## 1.0.4
 
 ### Ajouté
 
