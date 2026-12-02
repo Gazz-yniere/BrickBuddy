@@ -5,13 +5,13 @@ routes par famille de pages). Ce fichier reste le point d'entrée public :
 ``python app.py``, ``gunicorn app:app`` et les tests l'importent tel quel.
 """
 import os
+# Compatibilité de la façade : les tests bouchonnent ces modules via app.py.
 import threading
 import urllib.request
 
 from brickbuddy import assets, auth, brickowl, colors, db, exports, images, instructions, inventory, prices, rebrickable
-from brickbuddy.config import BASE_DIR, MAX_INSTRUCTION_BYTES, MAX_INSTRUCTION_PAGE_BYTES
-from brickbuddy.db import DATABASE_PATH
 from brickbuddy.flask_app import app
+# Importer les modules enregistre leurs routes sur l'instance Flask partagée.
 from brickbuddy.routes import auth as auth_routes
 from brickbuddy.routes import build as build_routes
 from brickbuddy.routes import exports as export_routes

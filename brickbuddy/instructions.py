@@ -90,6 +90,10 @@ class LegoInstructionParser(HTMLParser):
         self.card_image = ""
         self.card_heading_id = None
 
+    def feed(self, data):
+        if config.external_requests_enabled():
+            super().feed(data)
+
     def handle_starttag(self, tag, attrs):
         attrs = {name: value or "" for name, value in attrs}
         if tag == "li":
@@ -166,6 +170,8 @@ class LegoPdfRedirectHandler(urllib.request.HTTPRedirectHandler):
 
 
 def find_lego_instructions(set_num):
+    if not config.external_requests_enabled():
+        return []
     number = set_num.split("-", 1)[0]
     if not re.fullmatch(r"[0-9]{1,12}", number):
         raise ValueError("Cette référence ne permet pas de rechercher une notice LEGO automatiquement.")

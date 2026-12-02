@@ -1,46 +1,45 @@
 {% extends "base.html" %}
 {% import "_minifig_parts.html" as minifig_ui %}
 {% block title %}Mon inventaire{% endblock %}
-{% block breadcrumb %}INVENTAIRE{% endblock %}
+{% block page_intro %}<h1 data-page-title>Mon inventaire</h1><p>Tes pièces sont réparties en trois emplacements : le <strong>vrac</strong>, les <strong>sets</strong> et les <strong>réservations</strong>. Chaque référence garde sa couleur et son origine.</p><div class="stats-row">
+    <div class="inv-stats">
+      <div class="stat-tile"><strong>{{ total_quantity }}</strong><span>pièces en tout</span></div>
+      <div class="stat-tile"><strong>{{ stock_quantity }}</strong><span>en vrac</span></div>
+      <div class="stat-tile"><strong>{{ set_quantity }}</strong><span>dans un set</span></div>
+      <div class="stat-tile"><strong>{{ reserved_quantity }}</strong><span>réservées</span></div>
+      {% if show_prices %}<div class="stat-tile stat-tile-price"{% if price_refresh_running %} data-price-running="1"{% endif %}><strong>{{ total_price|price_eur }}</strong><span>valeur estimée{% if price_refresh_running %} · relève en cours{% endif %}</span></div>{% endif %}
+    </div>
+    {% if show_prices %}
+    <div class="stat-tile stat-tile-note"{% if price_refresh_running %} data-price-running="1"{% endif %}>
+      <strong>Prix relevés{% if price_refresh_date %} le {{ price_refresh_date }}{% endif %}</strong>
+      <span>{{ priced_part_count }} référence{{ 's' if priced_part_count != 1 }} sur {{ part_count }} avec un prix{% if price_refresh_running %} · relève en cours{% endif %}</span>
+    </div>
+    {% endif %}
+  </div>{% endblock %}
 {% block content %}
   {% set origin_filter = origin_filter or 'all' %}
-  <section class="page-intro">
-    <div>
-      <h1>Mon inventaire</h1>
-      <p>Tes pièces sont réparties en trois emplacements : le <strong>vrac</strong> (pièces détachées), les <strong>sets</strong> où elles sont rangées et les <strong>réservations</strong>. Chaque référence garde sa couleur et son origine, quel que soit l’endroit où elle se trouve.</p>
-    </div>
-    <div class="intro-side">
-      <div class="inv-stats">
-        <div class="stat-tile"><strong>{{ total_quantity }}</strong><span>pièces en tout</span></div>
-        <div class="stat-tile"><strong>{{ stock_quantity }}</strong><span>en vrac</span></div>
-        <div class="stat-tile"><strong>{{ set_quantity }}</strong><span>dans un set</span></div>
-        <div class="stat-tile"><strong>{{ reserved_quantity }}</strong><span>réservées</span></div>
-        {% if show_prices %}<div class="stat-tile stat-tile-price"{% if price_refresh_running %} data-price-running="1"{% endif %}><strong>{{ total_price|price_eur }}</strong><span>valeur estimée{% if price_refresh_running %} · relève en cours{% endif %}</span></div>{% endif %}
-      </div>
-      {% if show_prices %}
-      <div class="stat-tile stat-tile-note"{% if price_refresh_running %} data-price-running="1"{% endif %}>
-        <strong>Prix relevés{% if price_refresh_date %} le {{ price_refresh_date }}{% endif %}</strong>
-        <span>{{ priced_part_count }} référence{{ 's' if priced_part_count != 1 }} sur {{ part_count }} avec un prix{% if price_refresh_running %} · relève en cours{% endif %}</span>
-      </div>
-      {% endif %}
-      <details class="add-stock-panel" data-group-key="add-stock">
-        <summary class="button button-primary" role="button" aria-expanded="false">＋ Ajouter du vrac</summary>
+  <div class="intro-side">
+      <section class="add-stock-panel" aria-label="Ajouter du vrac">
+        <h2>Ajouter du vrac</h2>
         <form action="{{ url_for('add_stock_part') }}" method="post" class="add-stock-form">
           <input type="hidden" name="color_name" id="stock-color-name">
-          <label><span>Réf. pièce</span><input name="part_num" placeholder="Ex. 3001" required></label>
-          <label><span>Nom</span><input name="part_name" placeholder="Brique 2 × 4"></label>
-          <label class="select-label" data-color-name><span>Couleur</span><select name="color_id" id="stock-color"><option value="">Aucune</option>{% for o in stock_color_options %}<option value="{{ o.color_id }}" data-name="{{ o.color_name }}">{{ o.label }}</option>{% endfor %}</select></label>
-          <label><span>Quantité</span><input name="quantity" type="number" min="1" value="1"></label>
-          <label><span>Image (URL)</span><input name="image_url" placeholder="https://…"></label>
-          <label class="select-label"><span>Type</span><select name="item_type"><option value="part">Pièce</option><option value="minifig">Figurine</option></select></label>
-          <button class="button button-primary" type="submit">Ajouter au vrac</button>
+          <div class="stock-quick-row">
+            <label><span>Réf.</span><input name="part_num" placeholder="3001" required></label>
+            <label><span>Qté</span><input name="quantity" type="number" min="1" value="1"></label>
+            <label class="select-label" data-color-name><span>Couleur</span><select name="color_id" id="stock-color"><option value="">Aucune</option>{% for o in stock_color_options %}<option value="{{ o.color_id }}" data-name="{{ o.color_name }}">{{ o.label }}</option>{% endfor %}</select></label>
+            <button class="button button-primary" type="submit">Ajouter</button>
+          </div>
+          <div class="stock-optional-row">
+            <label><span>Nom <small>facultatif</small></span><input name="part_name" placeholder="Brique 2 × 4"></label>
+            <label><span>Image <small>facultatif</small></span><input name="image_url" placeholder="https://…"></label>
+            <label class="select-label"><span>Type</span><select name="item_type"><option value="part">Pièce</option><option value="minifig">Figurine</option></select></label>
+          </div>
         </form>
-      </details>
-      <a class="button button-primary" href="{{ url_for('verify_set_page') }}">Vérifier un set <span>→</span></a>
+      </section>
     </div>
-  </section>
 
-  <section class="toolbar-card">
+  <details class="toolbar-card filters-panel" data-group-key="filters">
+    <summary>Filtres <span class="collection-set-chevron" aria-hidden="true"></span></summary>
     <form class="filter-form" method="get" action="{{ url_for('inventory_page') }}">
       <label class="search-box"><span>⌕</span><input name="q" value="{{ search }}" placeholder="Chercher une pièce, un set, une couleur..." aria-label="Rechercher dans l'inventaire"></label>
       <label class="select-label"><span>Couleur</span><select name="color"><option value="">Toutes les couleurs</option>{% for color in colors %}<option value="{{ color.value }}" {{ 'selected' if color_filter == color.value else '' }}>{{ color.label }}</option>{% endfor %}</select></label>
@@ -52,10 +51,8 @@
         <a href="{{ url_for('inventory_page', q=search or '', color=color_filter or '', origin='reserved') }}" class="origin-chip {{ 'is-active' if origin_filter == 'reserved' else '' }}" data-dynamic>Réservé</a>
         <a href="{{ url_for('inventory_page', q=search or '', color=color_filter or '', origin='mixed') }}" class="origin-chip {{ 'is-active' if origin_filter == 'mixed' else '' }}" data-dynamic>Mixte</a>
       </span>
-      <button class="button button-muted" type="submit">Appliquer</button>
-      {% if search or color_filter or origin_filter != 'all' %}<a class="reset-link" href="{{ url_for('inventory_page') }}" data-dynamic>Effacer</a>{% endif %}
     </form>
-  </section>
+  </details>
 
   {% if groups %}
     <div class="results-heading" data-part-count="{{ part_count }}" data-color-count="{{ groups|length }}" data-total-quantity="{{ total_quantity }}"><h2>Inventaire <span data-part-count-label>{{ part_count }} références</span></h2><span data-color-summary>{{ groups|length }} couleur{{ 's' if groups|length != 1 else '' }} · <span data-total-quantity-label>{{ total_quantity }}</span> pièces</span></div>

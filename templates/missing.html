@@ -1,21 +1,16 @@
 {% extends "base.html" %}
 {% import "_minifig_parts.html" as minifig_ui %}
 {% block title %}Pièces manquantes{% endblock %}
-{% block breadcrumb %}PIÈCES MANQUANTES{% endblock %}
+{% block page_intro %}<h1 data-page-title>Pièces manquantes</h1><div class="missing-total"><strong id="missing-parts-total">{{ parts|sum(attribute='missing') }}</strong><span>pièces à trouver</span></div><p>Toutes les pièces qui manquent à l'ensemble de tes sets possédés, regroupées pour les chercher ou les commander.</p>{% endblock %}
 {% block content %}
-  <section class="page-intro">
-    <div><h1>Pièces manquantes</h1><p>Toutes les pièces qui manquent à l’ensemble de tes sets possédés, regroupées pour les chercher ou les commander.</p></div>
-    <div class="missing-total"><strong id="missing-parts-total">{{ parts|sum(attribute='missing') }}</strong><span>pièces à trouver</span></div>
-  </section>
-  <section class="toolbar-card">
+  <details class="toolbar-card filters-panel" data-group-key="filters">
+    <summary>Filtres <span class="collection-set-chevron" aria-hidden="true"></span></summary>
     <form class="filter-form" method="get" action="{{ url_for('missing_page') }}">
       <label class="search-box"><span>⌕</span><input name="q" value="{{ search }}" placeholder="Chercher une pièce, un set, une couleur..." aria-label="Rechercher les pièces manquantes"></label>
       <label class="select-label"><span>Couleur</span><select name="color"><option value="">Toutes les couleurs</option>{% for color in colors %}<option value="{{ color.value }}" {{ 'selected' if color_filter == color.value else '' }}>{{ color.label }}</option>{% endfor %}</select></label>
       <label class="select-label"><span>Trier par</span><select name="sort"><option value="color" {{ 'selected' if sort_by == 'color' else '' }}>Couleur</option><option value="name" {{ 'selected' if sort_by == 'name' else '' }}>Nom de la pièce</option><option value="missing" {{ 'selected' if sort_by == 'missing' else '' }}>Quantité à trouver</option></select></label>
-      <button class="button button-muted" type="submit">Appliquer</button>
-      {% if search or color_filter or sort_by != 'color' %}<a class="reset-link" href="{{ url_for('missing_page') }}" data-dynamic>Effacer</a>{% endif %}
     </form>
-  </section>
+  </details>
   {% if groups %}
     <div class="results-heading"><h2>À dénicher <span>{{ parts|length }} références</span></h2><span>{{ groups|length }} couleurs · {{ parts|sum(attribute='missing') }} pièces</span></div>
     <div class="color-groups">
@@ -45,7 +40,7 @@
                     <form class="set-status-form {{ 'is-complete' if set.missing == 0 else '' }} set-tone-{{ set.id % 6 }}" action="{{ url_for('update_missing', part_id=set.part_id) }}" method="post" data-set-id="{{ set.id }}" data-quantity="{{ set.quantity }}">
                       <input type="hidden" name="return_to" value="missing">
                       {% set theme_name = set.theme_name if set.theme_name and set.theme_name != 'Thème non renseigné' else '' %}
-                      <span class="set-tag" title="{{ set.title }}">{{ set.set_num }}{% if set.copy_count > 1 %} · #{{ set.copy_number }}{% endif %}<small>{{ set.title }} · ×{{ set.missing }} manquante{{ 's' if set.missing != 1 else '' }}</small><small class="set-meta">{% if set.year %}{{ set.year }}{% if theme_name %} · {% endif %}{% endif %}{{ theme_name }}</small></span>
+                      <span class="set-tag" title="{{ set.set_num }} · {{ set.title }}"><span class="set-tag-num"><span class="set-chip">{{ set.set_num[:-2] if set.set_num.endswith('-1') else set.set_num }}{% if set.copy_count > 1 %} · #{{ set.copy_number }}{% endif %}</span></span><small>{{ set.title }} · ×{{ set.missing }} manquante{{ 's' if set.missing != 1 else '' }}</small><small class="set-meta">{% if set.year %}{{ set.year }}{% if theme_name %} · {% endif %}{% endif %}{{ theme_name }}</small></span>
                       <span class="set-missing-count" aria-label="{{ set.missing }} pièce{{ 's' if set.missing != 1 else '' }} manquante{{ 's' if set.missing != 1 else '' }} pour {{ set.set_num }}">{{ set.missing }}</span>
                       <button class="set-step-button" type="submit" name="change" value="-1" aria-label="Marquer une pièce trouvée de {{ set.title }}" title="Une pièce trouvée" {{ 'disabled' if set.missing == 0 else '' }}>−</button>
                       <button class="set-step-button" type="submit" name="change" value="1" aria-label="Marquer une pièce manquante de {{ set.title }}" title="Une pièce manquante" {{ 'disabled' if set.missing == set.quantity else '' }}>+</button>

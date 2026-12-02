@@ -12,6 +12,7 @@ services:
     environment:
       DATABASE_PATH: /data/legolist.db
       REBRICKABLE_API_KEY: ${REBRICKABLE_API_KEY:-}
+      EXTERNAL_REQUESTS_ENABLED: ${EXTERNAL_REQUESTS_ENABLED:-true}
     volumes:
       - ./data:/data
     restart: unless-stopped

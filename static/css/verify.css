@@ -1,44 +1,178 @@
 /* ============================================================
-   « Vérifier un set » : bandeau, compteurs, lignes de pièces
+   « Vérifier un set » : trois panneaux d'analyse, bandeau du set
+   et bilan d'achat, compteurs, lignes de pièces filtrables
    ============================================================ */
 
-.verify-form { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.verify-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 /* Largeur seulement : le fond et la bordure viennent de base.css */
-.verify-form input { min-width: 210px; flex: 1; }
+.verify-form input[name="set_num"] { width: 260px; min-width: 0; flex: 0 1 260px; }
+.verify-mode { display: inline-flex; min-height: 40px; align-self: stretch; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.verify-mode-option { position: relative; display: inline-flex; min-height: 32px; align-items: center; padding: 0 11px; border: 1px solid transparent; border-radius: 7px; color: var(--muted); font-size: 12px; font-weight: 700; cursor: pointer; user-select: none; white-space: nowrap; }
+.verify-mode-option:hover { color: var(--ink); }
+.verify-mode-option input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.verify-mode-option:has(input:checked) { border-color: var(--purple-strong); color: var(--purple); background: var(--accent-warm); }
+.verify-mode-option:has(input:focus-visible) { outline: 2px solid var(--purple); outline-offset: 2px; }
 
-.verify-bandeau { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
-.verify-set-img { width: 76px; height: 76px; flex: 0 0 76px; border: 1px solid var(--image-line); border-radius: 8px; background: var(--image-bg); object-fit: contain; }
-.verify-set-img-placeholder { display: grid; width: 76px; height: 76px; flex: 0 0 76px; place-items: center; border: 1px dashed var(--dashed-line); border-radius: 8px; color: var(--image-ink); background: var(--avatar-bg); font-size: 30px; }
-.verify-set-copy h2 { margin: 0 0 2px; font: 600 17px var(--font-display); }
+/* Panneaux : la même tuile sombre que les panneaux de l'accueil */
+.verify-analysis { display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1.1fr) minmax(0, 1.1fr); gap: 10px; margin-bottom: 14px; }
+.verify-panel { display: grid; min-width: 0; align-content: start; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--dash-tile); }
+.verify-panel h2 { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--ink); font: 600 14px var(--font-display); }
+.verify-panel-icon { color: var(--purple); font-size: 13px; }
+.verify-panel-note { margin: 0; color: var(--muted-strong); font-size: 12px; line-height: 1.6; }
+
+/* État : même donut Highcharts que l'accueil (vrac, sets, manquant), résumé au centre */
+.verify-panel-state { justify-items: center; }
+.verify-panel-state h2 { justify-self: stretch; }
+.verify-donut { margin: 2px 0; }
+.verify-donut .dash-chart-center { text-align: center; }
+.verify-donut .dash-chart-center small { white-space: nowrap; }
+.verify-status { display: inline-flex; min-height: 26px; align-items: center; padding: 3px 12px; border: 1px solid var(--accent-line); border-radius: 7px; color: var(--accent-ink); background: var(--accent-bg); font-size: 12px; font-weight: 700; }
+.verify-status.is-incomplete { border-color: var(--missing-color); color: var(--on-found); background: var(--missing-color); }
+.verify-status.is-complete { border-color: var(--found-line); color: var(--found-ink); background: var(--found-bg); }
+
+/* Origine : une barre empilée, puis une ligne par source */
+.verify-stack { display: flex; height: 12px; overflow: hidden; gap: 2px; border-radius: 999px; background: var(--chart-track); }
+.verify-stack span { min-width: 4px; flex-basis: 0; }
+.verify-stack .is-stock { background: var(--found-color); }
+.verify-stack .is-sets { background: var(--chart-teal); }
+.verify-stack .is-buy { background: var(--missing-color); }
+.verify-shares { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.verify-share { display: grid; grid-template-columns: 118px minmax(0, 1fr); align-items: center; column-gap: 10px; row-gap: 4px; font-size: 12px; }
+.verify-share-name { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; color: var(--ink); }
+.verify-share-name strong { font-variant-numeric: tabular-nums; }
+.verify-share.is-stock .verify-share-name strong { color: var(--found-color); }
+.verify-share.is-sets .verify-share-name strong { color: var(--chart-teal); }
+.verify-share.is-buy .verify-share-name strong { color: var(--missing-color); }
+.verify-share-count { grid-column: 2; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; text-align: right; }
+.verify-bar { --tone: var(--found-color); grid-column: 2; grid-row: 1; height: 10px; border-radius: 999px; background: linear-gradient(to right, var(--tone) 0 var(--part), var(--chart-track) var(--part) 100%); }
+.verify-share.is-sets .verify-bar { --tone: var(--chart-teal); }
+.verify-bar.is-missing { --tone: var(--missing-color); }
+
+/* Pied du panneau « Origine » : ce que les barres ne disent pas, par référence */
+.verify-panel-origin { grid-template-rows: auto auto auto 1fr; }
+.verify-origin-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-self: end; gap: 8px; margin: 0; padding-top: 12px; border-top: 1px solid var(--line); }
+.verify-origin-facts > div { display: grid; min-width: 0; gap: 3px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-deep); }
+.verify-origin-facts dt { color: var(--muted-strong); font-size: 11px; font-weight: 700; }
+.verify-origin-facts dd { margin: 0; color: var(--muted); font: 600 12px var(--font-display); font-variant-numeric: tabular-nums; }
+.verify-origin-facts dd strong { color: var(--ink); font: 700 22px/1 var(--font-display); letter-spacing: -.4px; }
+.verify-origin-facts small { color: var(--muted); font-size: 11px; }
+
+/* Une seule variante affichée à la fois : le filtre « avec / sans sets » est local. */
+.verify-page[hidden] { display: none; }
+
+/* Pastilles de filtre, au-dessus de la liste */
+.verify-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.verify-chip { cursor: pointer; user-select: none; }
+.verify-chip > span:last-child { color: var(--muted-strong); font-variant-numeric: tabular-nums; }
+.verify-chip-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--found-color); }
+.verify-chip.is-sets .verify-chip-dot { background: var(--chart-teal); }
+.verify-chip.is-buy .verify-chip-dot { background: var(--missing-color); }
+.verify-results:has(#vf-all:checked) .verify-chip[for="vf-all"],
+.verify-results:has(#vf-buy:checked) .verify-chip[for="vf-buy"],
+.verify-results:has(#vf-sets:checked) .verify-chip[for="vf-sets"],
+.verify-results:has(#vf-stock:checked) .verify-chip[for="vf-stock"] { border-color: var(--purple-strong); color: var(--purple); background: var(--accent-warm); }
+.verify-results:has(#vf-all:focus-visible) .verify-chip[for="vf-all"],
+.verify-results:has(#vf-buy:focus-visible) .verify-chip[for="vf-buy"],
+.verify-results:has(#vf-sets:focus-visible) .verify-chip[for="vf-sets"],
+.verify-results:has(#vf-stock:focus-visible) .verify-chip[for="vf-stock"] { outline: 2px solid var(--purple); outline-offset: 2px; }
+.verify-results:has(#vf-buy:disabled) .verify-chip[for="vf-buy"],
+.verify-results:has(#vf-sets:disabled) .verify-chip[for="vf-sets"],
+.verify-results:has(#vf-stock:disabled) .verify-chip[for="vf-stock"] { opacity: .45; cursor: default; }
+.verify-results:has(#vf-sets:checked) .verify-origin:not(.is-sets),
+.verify-results:has(#vf-stock:checked) .verify-origin:not(.is-stock),
+.verify-results:has(#vf-buy:checked) .verify-origin:not(.is-buy) { display: none; }
+
+/* Sets à démonter : les quatre meilleurs avec leur apport, les suivants en liste */
+.verify-ranking { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.verify-ranking li { display: grid; gap: 5px; min-width: 0; }
+.verify-ranking-head { display: flex; min-width: 0; align-items: baseline; justify-content: space-between; gap: 10px; color: var(--ink); font-size: 12px; }
+.verify-ranking-head:hover .verify-ranking-name { color: var(--purple); }
+.verify-ranking-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.verify-ranking-head strong { flex: 0 0 auto; color: var(--missing-color); font-variant-numeric: tabular-nums; }
+.verify-ranking-num { color: var(--muted-strong); font-weight: 700; }
+.verify-ranking-bar { height: 6px; border-radius: 999px; background: linear-gradient(to right, var(--chart-teal) 0 var(--part), var(--chart-track) var(--part) 100%); }
+.verify-ranking-more { display: grid; gap: 6px; margin: 0; padding: 10px 0 0; border-top: 1px solid var(--line); list-style: none; }
+.verify-ranking-more li { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
+.verify-ranking-more a { min-width: 0; overflow: hidden; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
+.verify-ranking-more a:hover { color: var(--purple); }
+.verify-ranking-pill { flex: 0 0 auto; padding: 2px 8px; border: 1px solid var(--line); border-radius: 7px; color: var(--muted-strong); background: var(--tile); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* Bandeau du set, avec le bilan d'achat à droite ; faute de place, le bilan
+   passe sous le titre plutôt que de l'écraser. */
+.verify-bandeau { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 18px; margin-bottom: 14px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--dash-tile); }
+.verify-set-img { width: 112px; height: 96px; flex: 0 0 112px; border: 1px solid var(--image-line); border-radius: 10px; background: var(--image-bg); object-fit: contain; }
+.verify-set-img-placeholder { display: grid; width: 112px; height: 96px; flex: 0 0 112px; place-items: center; border: 1px dashed var(--dashed-line); border-radius: 10px; color: var(--image-ink); background: var(--avatar-bg); font-size: 34px; }
+.verify-set-copy { min-width: 0; flex: 1 1 220px; }
+.verify-set-copy h2 { margin: 0 0 4px; font: 700 22px var(--font-display); letter-spacing: -.4px; }
 .verify-set-copy span { color: var(--muted); font-size: 12px; }
+.verify-bill { display: grid; min-width: 0; flex: 1 1 320px; max-width: 420px; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-deep); }
+.verify-bill h3 { margin: 0; color: var(--ink); font: 600 13px var(--font-display); }
+.verify-bill-body { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; }
+.verify-bill-count { display: grid; gap: 2px; }
+.verify-bill-count strong { font: 700 28px/1 var(--font-display); letter-spacing: -.6px; }
+.verify-bill-count span { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.verify-bill-side { display: grid; justify-items: end; gap: 6px; text-align: right; }
+.verify-bill-price { color: var(--ink); font: 700 18px var(--font-display); font-variant-numeric: tabular-nums; }
+.verify-bill-side small { color: var(--muted); font-size: 11px; }
+.verify-bill-side .button span { font-size: 13px; }
 
-.verify-summary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px; margin-bottom: 16px; }
+/* Le filtre partage la ligne des tuiles : il prend sa largeur, les tuiles
+   se répartissent le reste à parts égales. */
+.verify-summary { display: grid; grid-template-columns: max-content repeat(4, minmax(0, 1fr)); align-items: center; gap: 9px; margin-bottom: 16px; }
+.verify-summary.is-stock-only { grid-template-columns: max-content repeat(3, minmax(0, 1fr)); }
 .summary-tile { display: flex; flex-direction: column; gap: 3px; padding: 11px 13px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
 .summary-tile strong { color: var(--ink); font: 700 20px var(--font-display); }
 .summary-tile span { color: var(--muted-strong); font-size: 11px; }
 
-.verify-list-title { display: flex; align-items: center; gap: 8px; margin: 24px 0 10px; font: 600 15px var(--font-display); }
+.verify-list-heading { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px; margin: 24px 0 10px; }
+.verify-list-copy { display: grid; gap: 4px; min-width: 0; }
+.verify-list-title { display: flex; align-items: center; gap: 8px; margin: 0; font: 600 15px var(--font-display); }
 .verify-list-title span { padding: 4px 7px; border-radius: 5px; color: var(--accent-ink); background: var(--accent-bg); font: 600 12px var(--font-body); }
 
-.verify-list { display: flex; flex-direction: column; gap: 8px; }
-.verify-row { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); }
-.verify-row-thumb { display: grid; width: 56px; height: 56px; flex: 0 0 56px; place-items: center; overflow: hidden; border: 1px solid var(--image-line); border-radius: 7px; color: var(--image-ink); background: var(--image-bg); font-size: 18px; }
-.verify-row-thumb img { width: 100%; height: 100%; object-fit: contain; }
-.verify-row-copy { display: grid; min-width: 0; flex: 1; gap: 2px; }
-.verify-row-copy strong { overflow: hidden; color: var(--ink); font-size: 13px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
-.verify-row-copy span { overflow: hidden; color: var(--muted-strong); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-.verify-row-qty { display: flex; align-items: center; gap: 12px; font-size: 12px; }
-.verify-qty { display: flex; min-width: 44px; flex-direction: column; gap: 1px; }
-.verify-qty strong { color: var(--ink); font: 700 14px var(--font-display); font-variant-numeric: tabular-nums; }
-.verify-qty span { color: var(--muted); font-size: 11px; }
+/* Rubriques par origine : le même bloc repliable que les groupes de couleur
+   de « Pièces à réunir », teinté par l'origine (vrac, sets, achat). */
+.verify-list { margin-bottom: 16px; }
+.verify-origin { scroll-margin-top: 16px; }
+.verify-origin .color-heading > span { white-space: normal; line-height: 1.45; }
+.verify-origin .color-totals { flex: 0 0 auto; }
+.verify-origin.is-sets .color-totals strong { color: var(--chart-teal); }
+.verify-origin.is-stock .color-totals strong { color: var(--found-color); }
+.verify-origin.is-buy .color-totals strong { color: var(--missing-color); }
+.verify-origin-price { color: var(--ink); font-weight: 700; }
 
-/* Pastille « manque » / « trouve » : la teinte vient des accents de la feuille */
-.verify-badge { display: inline-flex; min-width: 26px; height: 20px; align-items: center; justify-content: center; padding: 0 7px; border: 1px solid transparent; border-radius: 10px; font-size: 11px; font-weight: 800; }
-.verify-badge.accent-missing { border-color: var(--missing-color); color: var(--missing-color); background: color-mix(in srgb, var(--missing-color) 14%, transparent); }
-.verify-badge.accent-found { border-color: var(--found-color); color: var(--found-color); background: color-mix(in srgb, var(--found-color) 14%, transparent); }
+/* Carte de pièce : la quantité de la rubrique en tête, puis ses origines */
+.verify-piece .piece-card-heading > strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.verify-piece .part-missing-total { flex: 0 0 auto; }
+.verify-piece-qty { color: var(--missing-color); }
+.verify-piece.is-sets .verify-piece-qty { color: var(--chart-teal); }
+.verify-piece.is-stock .verify-piece-qty { color: var(--found-color); }
+.verify-piece-color { display: flex; width: 100%; min-width: 0; align-items: center; gap: 5px; margin-top: 2px; overflow: hidden; color: var(--muted-strong); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.verify-piece-color .color-swatch { width: 10px; height: 10px; flex: 0 0 10px; border-width: 1px; box-shadow: none; }
+.verify-alloc { padding-top: 5px; border-top: 1px solid var(--line); }
+.verify-alloc .alloc-label { min-width: 40px; text-align: center; }
+.verify-alloc .alloc-value strong { color: var(--ink); font-variant-numeric: tabular-nums; }
+.verify-alloc .alloc-value a { color: var(--muted-strong); font-weight: 700; }
+.verify-alloc .alloc-value a:hover { color: var(--purple); }
+.verify-alloc-sets .alloc-label { color: var(--chart-teal); background: color-mix(in srgb, var(--chart-teal) 16%, transparent); }
+.verify-alloc-stock .alloc-label { color: var(--found-color); background: color-mix(in srgb, var(--found-color) 16%, transparent); }
+.verify-alloc-buy .alloc-label { color: var(--missing-color); background: color-mix(in srgb, var(--missing-color) 16%, transparent); }
+.verify-alloc-price { color: var(--price-ink); font-weight: 700; }
+/* Pièce répartie : les autres origines restent lisibles, en retrait */
+.verify-alloc.is-mixed .alloc-row:not(.is-current) { opacity: .6; }
+.verify-alloc.is-mixed .alloc-row.is-current .alloc-value { color: var(--ink); }
 
 .verify-cta { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
 .verify-note { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
 
 /* Message d'erreur du service (set inconnu, clé absente) */
 .notice-card { margin-bottom: 14px; padding: 12px 15px; border: 1px solid var(--danger-line); border-radius: 10px; background: var(--danger-bg); color: var(--danger-ink); font-size: 13px; line-height: 1.6; }
+
+@media (max-width: 760px) {
+  .verify-origin .color-heading > span { font-size: 11px; }
+  .verify-origin-facts dd strong { font-size: 19px; }
+}
+/* Écran tactile ou étroit : les liens des sets à démonter ont une hauteur de doigt */
+@media (max-width: 900px), (pointer: coarse) {
+  .verify-ranking-head, .verify-ranking-more a { padding: 5px 0; }
+  .verify-ranking li { gap: 2px; }
+}

@@ -2,6 +2,125 @@
 
 Les changements notables apportés à Brick Buddy sont consignés ici.
 
+## Non publié
+
+### Ajouté
+
+- « **Vérifier un set** » propose **« Relever les prix de ce set »** quand le set
+  vérifié contient des références BrickOwl sans prix à jour. Un clic enregistre
+  ces références et lance leur relevé en arrière-plan, sans attendre la relève
+  quotidienne de l'inventaire.
+- « **Mes sets** » indique si chaque exemplaire est complet et montre la part de
+  pièces trouvées. Un inventaire sans pièces est indiqué comme incomplet. Une
+  seule action est mise en avant par set ; les autres n'occupent plus d'espace et
+  apparaissent au survol ou au clavier, tout en restant accessibles sur écran
+  tactile. Les boutons du bloc d'ajout sont alignés sur la taille du site.
+- Une **jauge de progression** dans le bloc « Prix des pièces » de « Paramètres »
+  indique combien de pièces ont été traitées pendant une relève, reste visible
+  quelques secondes après une course courte, puis s'arrête d'elle-même.
+- « **Vérifier un set** » affiche un camembert de possession, la répartition
+  vrac / sets / manquant, et une liste ordonnée des sets de la collection à
+  démonter pour récupérer le plus de pièces possible. Chaque pièce indique où la
+  récupérer. Aucune quantité n'est modifiée.
+- L'accueil affiche quatre panneaux « État de la collection » : donuts de
+  complétion, répartition des pièces et thèmes, ainsi que l'avancement des sets à
+  assembler. Les donuts affichent les pourcentages dans l'anneau et le détail au
+  survol ; Highcharts est livré en local. Les cartes résument
+  la collection avec des barres de catégories, de notices et une courbe de valeur.
+  Tous les chiffres viennent des données réelles.
+
+### Modifié
+
+- Dans « Vérifier un set », le choix « avec / sans sets à démonter » se fait
+  depuis le résumé et change l'analyse instantanément : les quantités, les
+  graphiques et le classement suivent le mode choisi sans nouvelle requête, ni
+  nouvel appel à Rebrickable.
+- Dans « Mes sets », « Voir les pièces » a sa propre teinte bleu/teal : elle se
+  distingue du vert « Construire » et de l'orange « Rechercher » d'un coup d'œil.
+
+### Corrigé
+
+- Les boutons icône de « Mes sets » et « Pièces à réunir » n'affichent plus deux
+  symboles pendant une action : la roue de chargement prend la place du glyphe
+  au lieu de s'ajouter à côté, et le bouton garde sa taille.
+- **Les photos des sets se téléchargent à nouveau** à l'ouverture d'une carte de
+  « Mes sets » : LEGO refuse désormais l'accès automatique à ses pages produit,
+  donc les images sont lues dans l'API officielle de LEGO. Le carrousel affiche
+  la photo principale et une vue alternative, enregistrées dans les données
+  locales. Une carte encore sans photo retente le téléchargement à la prochaine
+  ouverture, sans recharger la page.
+- Les donuts de complétion et de répartition des pièces affichent leurs parts
+  sans légende extérieure, avec leur détail au survol. Les barres de catégories
+  sont normalisées par rapport à la catégorie la plus représentée, sans modifier
+  les pourcentages réels. La légende de « Pièces à réunir » reste sur une ligne par source.
+- **Les prix se mettent à jour sur une collection déjà importée** : la recherche
+  des références BrickOwl gardait la base verrouillée pendant ses requêtes. Dès
+  que deux sets attendaient leurs références, la relève s'arrêtait avant le
+  premier prix. Les écritures sont maintenant regroupées à la fin de la recherche.
+- Le bouton **« Rafraîchir les prix »** relance la file sans redemander les prix
+  déjà à jour : une course ne traite que les références absentes ou âgées de plus
+  de 24 h, même quand on ajoute de nouveaux sets.
+- **Les figurines ont aussi une valeur estimée** : calculée à partir des prix des
+  composants déjà relevés, sans requête supplémentaire chez BrickOwl. Le prix de
+  chaque composant s'affiche dans la liste « Pièces de cette figurine ».
+- La relève quotidienne part de **l'accueil**, la page d'entrée, et pas seulement
+  de l'inventaire : les prix sont mis à jour dès que l'application est ouverte.
+- Une pièce dont la référence répond en erreur ne bloque plus la relève : elle est
+  sautée, les suivantes continuent, et la course ne s'arrête qu'après cinq échecs
+  de suite.
+- **Les pièces noires ont un prix** : la couleur 0 de Rebrickable était prise
+  pour un marqueur de figurine et écartée de BrickOwl. La table des couleurs et
+  les références enregistrées sont corrigées, et une migration nettoie une seule
+  fois les anciens marqueurs vides.
+- Le décompte « prix connu pour … sur … » ne compte plus les figurines comme des
+  références à prix ; il inclut les sets en recherche. Les pastilles d'origine des
+  clés ont maintenant une largeur fixe et la case « Afficher les prix » prend
+  l'accent du thème. Chaque clé tient sur une seule ligne (libellé, champ, note,
+  pastille en fin de ligne) sur grand écran, et se répartit sur petit écran. La
+  pastille est **verte pour le `.env`, orange pour la base**, grise sinon.
+- **« Mes sets » s'ouvre vite** : le numéro d'exemplaire est calculé une fois par
+  set, et les pièces ne sont plus envoyées d'un coup pour toute la collection —
+  elles arrivent quand on déplie une carte. Sur 2400 pièces, la page passe de
+  4,2 Mo / 220 ms à 197 Ko / 15 ms. Les actions restent une **grille structurée**
+  à toute largeur : une ligne au-delà de 1080 px, deux lignes en dessous, trois
+  sur mobile avec `+` et le retrait groupés en fin de grille.
+- Les en-têtes de page (`page-intro`) sont **dans la topbar** : titre orange avec
+  l'icône ✦, description, et compteurs ou statistiques à droite. La barre du haut
+  et le pied sont alignés avec la zone de contenu, et un espace sépare le tout du
+  haut de la page. Sur petit écran, la description est masquée.
+- Le bloc du lecteur PDF reprend **`--panel`** comme les autres cartes du thème
+  (bandeau, cadre, fond d'attente). La barre d'outils interne au lecteur du
+  navigateur reste sous le contrôle du navigateur et ne peut pas être recolorée
+  par le site.
+- Les compteurs de l'inventaire sont dans la topbar, avec « Prix relevés » sur la
+  même ligne que la valeur estimée. Les filtres sont **repliés par défaut**,
+  titrés « Filtres » avec le chevron des cartes de sets, et s'appliquent dès le
+  changement d'une option : les boutons « Appliquer » et « Effacer » ont disparu.
+- Le menu principal ne colle plus au logo sur grand écran. Les pastilles de
+  notices des cartes gardent la **même taille et le même libellé** à toutes les
+  largeurs (plus de libellé masqué sur petit écran).
+- Le lien « Exporter la liste » du haut de « Pièces manquantes » a été retiré :
+  les deux boutons du bas (BrickLink XML, BrickOwl CSV) suffisent.
+- « Ajouter du vrac » est un **formulaire toujours visible** : une ligne courte
+  (référence, quantité, couleur) et, juste dessous, les champs facultatifs (nom,
+  image, type). Plus de panneau à déplier.
+- « Vérifier un set » quitte le bas du panneau vrac et devient un lien de la
+  barre latérale, juste après « Inventaire ». Son champ et son bouton restent
+  sur la même ligne, même sur petit écran.
+- Un set déplié affiche un **carrousel des photos officielles LEGO** (vignettes de
+  270 px de haut, popin d'agrandissement unique). Les images sont téléchargées une
+  fois dans `data/set-images/` puis servies localement. Les flèches ← → ne
+  s'affichent que si les photos dépassent du cadre ; sinon les vignettes restent
+  simplement cliquables pour les agrandir. Le zoom au survol de la photo du set
+  passe de 4× à 1,8× (1,6× sur mobile).
+- L'ancienne table du carrousel (avec sa colonne `url NOT NULL`) est reconstruite
+  au démarrage : sans cette migration, ouvrir un set finissait en erreur 500.
+- Sur petit écran, la barre horizontale est remplacée par un **bouton burger** en
+  haut à droite : les liens et « Paramètres » / « Déconnexion » s'ouvrent en
+  dessous et se referment au clic sur un lien.
+- Le bouton de retrait d'un exemplaire reste **collé au bouton `+`** sur la même
+  ligne, même sur petit écran.
+
 ## 1.0.3
 
 ### Ajouté

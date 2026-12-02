@@ -1,25 +1,113 @@
 /* ============================================================
-   Accueil : cartes de la collection
+   Accueil : quatre visualisations, puis six cartes
    ============================================================ */
-/* Deux colonnes : l'en-tête de la carte reste en haut, les compteurs forment
-   une ligne. La carte garde le gris du site ; seule la teinte de la carte
-   colore l'icône, les nombres et le contour au survol. */
-.dash-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.dash-card { --tint: var(--purple); display: grid; align-content: start; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 11px; background: var(--panel); transition: .16s ease; }
+/* Les panneaux sont des tuiles sombres de même hauteur : le graphique occupe
+   le milieu, les textes donnent les valeurs. Les couleurs viennent des tokens ;
+   les tailles sont ici, les largeurs de responsive.css. */
+/* Pas d'animation CSS d'entrée : les tuiles et les cartes sont remplacées à
+   chaque navigation, ce qui rejouerait l'animation. Le seul mouvement reste
+   l'entrée Highcharts, jouée une fois par dashboard.js. */
+.dash-visuals { margin-bottom: 14px; }
+.dash-visuals h2 { position: relative; margin: 0 0 10px; padding-bottom: 8px; font: 600 15px var(--font-display); color: var(--purple); }
+.dash-visuals h2::after { content: ""; position: absolute; right: 0; bottom: 0; left: 0; height: 1px; background: var(--line); }
+.dash-panels { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; align-items: stretch; }
+.dash-panel { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto; gap: 8px; min-width: 0; min-height: 214px; padding: 13px; border: 1px solid var(--line); border-radius: 16px; background: var(--dash-tile); }
+.dash-panel h3 { margin: 0; color: var(--ink); font: 600 13px var(--font-display); }
+.dash-panel-note { margin: 0; color: var(--muted-strong); font-size: 12px; }
+.dash-chart { width: 100%; height: 100%; min-width: 0; }
+.dash-chart-wrap { position: relative; width: 100%; min-width: 0; height: 132px; }
+.dash-chart-wrap-donut { height: 204px; }
+.dash-chart-center { position: absolute; z-index: 1; bottom: 4px; left: 0; right: 0; display: grid; justify-items: center; gap: 1px; pointer-events: none; }
+.dash-chart-center strong { color: var(--purple); font: 700 26px var(--font-display); letter-spacing: -0.6px; }
+.dash-chart-center small { color: var(--muted-strong); font-size: 12px; }
+.dash-chart-wrap-donut .dash-chart-center { top: 50%; right: auto; bottom: auto; left: 50%; width: auto; transform: translate(-50%, -50%); }
+.dash-chart-wrap-donut .dash-chart-center strong { color: var(--ink); font-size: 20px; }
+.dash-chart-wrap-donut .dash-chart-center.is-hidden { visibility: hidden; }
+/* Détail de la part survolée, à la place du résumé au centre de l'anneau */
+.dash-chart-hover { position: absolute; z-index: 1; top: 50%; left: 50%; display: grid; max-width: 96px; justify-items: center; gap: 1px; pointer-events: none; text-align: center; transform: translate(-50%, -50%); }
+.dash-chart-hover[hidden] { display: none; }
+.dash-chart-hover strong { color: var(--ink); font: 700 20px var(--font-display); letter-spacing: -.4px; font-variant-numeric: tabular-nums; }
+.dash-chart-hover small { max-width: 100%; overflow: hidden; color: var(--muted-strong); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.dash-chart-hover small:last-child { color: var(--purple); font-weight: 700; }
+
+/* Une seule barre pour toute la page : 18 px, rayon 9 px, remplissage dans la
+   teinte de la ligne (--row) et piste teintée de cette même couleur, pour qu'une
+   barre presque vide reste lisible. Sans --row, la barre prend le vert « trouvé ». */
+.dash-bar { position: relative; display: block; width: 100%; height: 18px; min-width: 0; overflow: hidden; border: 0; border-radius: 9px; background: color-mix(in srgb, var(--row, var(--found-color)) 16%, var(--chart-track)); }
+.dash-bar-shapes { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.dash-native-progress { appearance: none; }
+.dash-native-progress::-webkit-progress-bar { border-radius: 9px; background: color-mix(in srgb, var(--row, var(--found-color)) 16%, var(--chart-track)); }
+.dash-native-progress::-webkit-progress-value { border-radius: 9px; background: var(--row, var(--found-color)); }
+.dash-native-progress::-moz-progress-bar { border-radius: 9px; background: var(--row, var(--found-color)); }
+.dash-progress-color-0 { --row: var(--chart-teal); }
+.dash-progress-color-1 { --row: var(--chart-gold); }
+.dash-progress-color-2 { --row: var(--chart-coral); }
+.dash-progress-color-3 { --row: var(--chart-olive); }
+.dash-progress-color-4 { --row: var(--chart-slate); }
+.dash-progress-tone-found { --row: var(--found-color); }
+.dash-progress-tone-missing { --row: var(--missing-color); }
+.dash-progress-tone-slate { --row: var(--chart-slate); }
+.dash-notice-track { --row: var(--tint-build); }
+/* Barre « déjà réunies / à trouver » : le vert part de la gauche, le reste est
+   la piste teintée d'orange. Le SVG garde l'ordre des données (à trouver, puis
+   réunies) : il est simplement retourné. */
+.dash-segmented-bar { --row: var(--missing-color); background: color-mix(in srgb, var(--missing-color) 26%, var(--chart-track)); }
+.dash-segmented-bar .dash-bar-shapes { transform: scaleX(-1); }
+.dash-segment-found { fill: var(--found-color); }
+.dash-segment-missing { fill: transparent; }
+
+.dash-legend-list { display: grid; gap: 5px; margin: 0; padding: 0; color: var(--muted); font-size: 12px; list-style: none; }
+.dash-legend-list li { display: flex; align-items: center; gap: 4px; }
+.dot { display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 50%; background: var(--tile); vertical-align: middle; }
+.dot-found { background: var(--found-color); }
+.dot-missing { background: var(--missing-color); }
+/* Pastille de légende au format des barres : un petit rectangle arrondi */
+.dash-swatch { display: inline-block; width: 18px; height: 10px; flex: 0 0 18px; margin-right: 6px; border-radius: 5px; background: var(--row, var(--found-color)); }
+.dash-swatch.is-found { --row: var(--found-color); }
+.dash-swatch.is-missing { background: color-mix(in srgb, var(--missing-color) 26%, var(--chart-track)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--missing-color) 55%, transparent); }
+
+.dash-category-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.dash-category-row { display: grid; grid-template-columns: minmax(58px, 1fr) minmax(50px, 1.4fr) minmax(76px, auto); align-items: center; gap: 8px; color: var(--muted-strong); font-size: 12px; }
+.dash-category-name { min-width: 0; overflow: hidden; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
+.dash-category-value { color: var(--muted-strong); font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+/* Avancement des sets à assembler : même lecture que les lignes de l'inventaire
+   (nom en encre, valeur à droite, barre de 18 px dans la palette des graphiques).
+   La piste prend une touche de la teinte de la ligne : une barre à 0 % reste lisible. */
+.dash-progress-list { display: grid; align-content: start; gap: 9px; margin: 0; padding: 0; list-style: none; }
+.dash-progress-row { --row: var(--chart-teal); display: grid; gap: 5px; min-width: 0; }
+.dash-progress-row:nth-child(2) { --row: var(--chart-gold); }
+.dash-progress-row:nth-child(3) { --row: var(--chart-coral); }
+.dash-progress-row:nth-child(4) { --row: var(--chart-olive); }
+.dash-progress-head { display: flex; min-width: 0; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 12px; }
+.dash-progress-head .dash-category-value { flex: 0 0 auto; }
+/* Notices : deux lignes au format de l'inventaire */
+.dash-notice-progress { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+
+/* Six cartes, deux par ligne : inventaire et manquantes d'abord, puis les sets
+   et la recherche, puis la valeur et la construction. */
+.dash-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.dash-card { --tint: var(--purple); display: grid; grid-column: span 2; align-content: start; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--dash-tile); transition: border-color .16s ease; }
 .dash-card:hover { border-color: var(--tint); }
-.dash-card[data-tint="gathering"] { --tint: var(--missing-color); }
-.dash-card[data-tint="inventory"] { --tint: var(--tint-inventory); }
-.dash-card[data-tint="missing"] { --tint: var(--tint-missing); }
-.dash-card[data-tint="build"] { --tint: var(--tint-build); }
-.dash-card[data-tint="value"] { --tint: var(--found-color); }
+.dash-card[data-tint="sets"] { order: 3; }
+.dash-card[data-tint="gathering"] { --tint: var(--missing-color); order: 4; }
+.dash-card[data-tint="inventory"] { --tint: var(--tint-inventory); grid-column: span 2; order: 1; }
+.dash-card[data-tint="missing"] { --tint: var(--tint-missing); grid-column: span 2; order: 2; }
+.dash-card[data-tint="build"] { --tint: var(--tint-build); order: 6; }
+.dash-card[data-tint="value"] { --tint: var(--found-color); order: 5; }
 .dash-card-head { display: flex; min-height: 34px; align-items: center; gap: 10px; }
 .dash-icon { display: grid; width: 34px; height: 34px; flex: 0 0 34px; place-items: center; border: 1px solid var(--line); border-radius: 10px; color: var(--tint); background: var(--tile); font-size: 16px; }
 .dash-card h2 { margin: 0; font: 600 15px var(--font-display); }
 .dash-card p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
 .dash-card a { color: var(--tint); text-decoration: underline; }
-/* Les compteurs forment une ligne de tuiles de même forme, qui se replie
-   sur petit écran. */
-.dash-stats { display: flex; flex-wrap: wrap; gap: 8px; }
-.dash-stat { display: grid; gap: 2px; min-width: 104px; flex: 1 1 104px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 9px; background: var(--field-bg); }
+.dash-stats { display: flex; flex-wrap: wrap; gap: 6px; }
+.dash-stat { display: grid; gap: 2px; min-width: 96px; flex: 1 1 96px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 9px; background: var(--field-bg); }
 .dash-stat strong { font: 700 19px var(--font-display); letter-spacing: -0.4px; color: var(--tint); }
 .dash-stat span { color: var(--muted); font-size: 11px; }
+.dash-card-note { margin-top: 2px; color: var(--muted); font-size: 12px; }
+/* Légende « déjà réunies / à trouver » : une ligne par source, pastille en barre */
+.dash-card-split-legend { grid-template-columns: 1fr; gap: 4px; }
+.dash-card-split-legend li { white-space: nowrap; }
+.dash-card-split-legend li { color: var(--ink); font-variant-numeric: tabular-nums; }
+/* Valeur estimée : petite courbe en aire dans le corps de la carte */
+.dash-value-chart { width: 100%; height: 64px; min-width: 0; }
+.dash-value-empty { display: grid; gap: 6px; }

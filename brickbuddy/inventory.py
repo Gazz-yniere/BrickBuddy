@@ -17,6 +17,7 @@ def get_minifig_parts_map():
                      part_name COLLATE NOCASE
             """
         ).fetchall()
+        price_map = prices.load_price_map(connection) if prices.prices_enabled() else {}
     mapping = {}
     for row in rows:
         mapping.setdefault(row["fig_num"], []).append(
@@ -28,16 +29,24 @@ def get_minifig_parts_map():
                 "color_name": row["color_name"],
                 "quantity": int(row["quantity"] or 0),
                 "image_url": row["image_url"] or "",
+                "price": price_map.get((row["part_num"], int(row["color_id"] or 0))),
             }
         )
     return mapping
 
 
 
-def get_gathering_minifig_parts_map():
+def get_gathering_minifig_parts_map(set_id=None):
+    """Pièces des figurines, par set puis par figurine, avec leur reste à trouver.
+
+    Sans `set_id` : les sets à réunir (« Pièces à réunir »). Avec : ce seul set,
+    quel que soit son état (détail d'un set dans « Mes sets »).
+    """
+    where = "s.in_gathering = 1" if set_id is None else "s.id = ?"
+    params = () if set_id is None else (int(set_id),)
     with db.database() as connection:
         rows = connection.execute(
-            """
+            f"""
             SELECT mp.id, mp.set_id, mp.fig_num, mp.part_num, mp.part_name,
                    mp.color_id, mp.color_name, mp.quantity * p.quantity AS quantity,
                    mp.missing_quantity,
@@ -46,11 +55,13 @@ def get_gathering_minifig_parts_map():
             JOIN sets s ON s.id = mp.set_id
             JOIN set_parts p ON p.set_id = mp.set_id
                 AND p.part_num = mp.fig_num AND p.item_type = 'minifig'
-            WHERE s.in_gathering = 1
+            WHERE {where}
             ORDER BY mp.set_id, mp.fig_num, mp.color_name COLLATE NOCASE,
                      mp.part_name COLLATE NOCASE
-            """
+            """,
+            params,
         ).fetchall()
+        price_map = prices.load_price_map(connection) if prices.prices_enabled() else {}
     mapping = {}
     for row in rows:
         mapping.setdefault(row["set_id"], {}).setdefault(row["fig_num"], []).append(
@@ -64,6 +75,7 @@ def get_gathering_minifig_parts_map():
                 "quantity": int(row["quantity"] or 0),
                 "missing_quantity": int(row["missing_quantity"] or 0),
                 "image_url": row["image_url"] or "",
+                "price": price_map.get((row["part_num"], int(row["color_id"] or 0))),
             }
         )
     return mapping
@@ -369,9 +381,14 @@ def get_piece_groups(
     missing_only=False,
     owned_only=False,
     gathering_only=False,
+    set_ids=None,
 ):
     where = ["s.in_gathering = 1"] if gathering_only else ["s.in_collection = ?"]
     params = [] if gathering_only else [int(owned_only)]
+    if set_ids:
+        # Filtre « Pièces à réunir » : seulement les sets choisis, leurs lignes et leurs totaux.
+        where.append("s.id IN ({})".format(",".join("?" for _ in set_ids)))
+        params.extend(int(set_id) for set_id in set_ids)
     copy_state = "in_gathering" if gathering_only else "in_collection"
     sql = """
         SELECT s.id AS set_id, s.set_num, s.title, s.set_image_url,

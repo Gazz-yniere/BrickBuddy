@@ -24,6 +24,9 @@
 /* Roue de chargement posée dans le bouton pendant l'action */
 .button-spinner { display: none; width: 14px; height: 14px; flex: 0 0 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: brickbuddy-spin .7s linear infinite; }
 .is-loading > .button-spinner, .is-loading .button-spinner { display: inline-block; }
+/* Un bouton réduit à son icône n'a pas la place de la roue à côté du glyphe :
+   pendant l'action, la roue prend sa place. */
+.is-loading > .button-glyph { display: none; }
 .is-loading { pointer-events: none; opacity: .85; }
 @keyframes brickbuddy-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .button-spinner { animation-duration: 2.4s; } }

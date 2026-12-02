@@ -1,5 +1,6 @@
 """Client Rebrickable : inventaire, thème, figurines d'un set."""
 from . import brickowl
+from . import config
 from . import db
 from . import settings
 import json
@@ -9,6 +10,8 @@ import urllib.parse
 import urllib.request
 
 def rebrickable_get(path):
+    if not config.external_requests_enabled():
+        return {}
     api_key = settings.setting_value("REBRICKABLE_API_KEY")
     if not api_key:
         raise RuntimeError("Ajoutez la clé Rebrickable sur la page Paramètres, ou REBRICKABLE_API_KEY dans le fichier .env, pour importer automatiquement les pièces.")
@@ -32,7 +35,7 @@ def rebrickable_get(path):
         with urllib.request.urlopen(req, timeout=20) as response:
             return json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as error:
-        detail = error.read().decode("utf-8", errors="replace")
+        error.close()
         if error.code == 404:
             raise ValueError("Référence de set introuvable sur Rebrickable.") from error
         if error.code in (401, 403):

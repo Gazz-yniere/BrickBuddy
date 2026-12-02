@@ -1,12 +1,9 @@
 {% extends "base.html" %}
 {% block title %}Construire {{ set.set_num }}{% endblock %}
-{% block breadcrumb %}NOTICE DE MONTAGE{% endblock %}
+{% block page_intro %}<h1 data-page-title>{{ set.title }}</h1><p>Notices du set {{ set.set_num }} · partagées entre tous ses exemplaires.</p>{% endblock %}
 {% block content %}
   {% set unsaved = official|rejectattr('saved')|list if official is not none else [] %}
-  <section class="page-intro">
-    <div><h1>{{ set.title }}</h1><p>Notices du set {{ set.set_num }} · partagées entre tous ses exemplaires.</p></div>
-    <a class="button button-outline" href="{{ url_for('sets_page') }}">Mes sets</a>
-  </section>
+  <div class="page-actions"><a class="button button-outline" href="{{ url_for('sets_page') }}">Mes sets</a></div>
 
   <section class="instruction-panel" data-instruction-panel data-instruction-search data-search-url="{{ url_for('search_instructions', set_id=set.id) }}"{% if auto_search %} data-auto-search="1"{% endif %}>
     <div class="instruction-panel-head">

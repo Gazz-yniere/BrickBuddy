@@ -12,6 +12,7 @@ import app as legolist
 from testbase import SuiteTests
 
 class RebrickableTests(SuiteTests):
+    @patch.dict("os.environ", {"EXTERNAL_REQUESTS_ENABLED": "true"})
     def test_rebrickable_images_are_saved_and_served_from_local_cache(self):
         class FakeHeaders:
             def get_content_type(self):
@@ -146,11 +147,6 @@ class RebrickableTests(SuiteTests):
         set_info = {
             "name": "Le jazz club",
             "set_img_url": "https://example.test/10312.jpg",
-        }
-        part = {
-            "part": {"part_num": "3001", "name": "Brique", "part_img_url": ""},
-            "color": {"id": 4, "name": "Rouge"},
-            "quantity": 2,
         }
         with patch.dict("os.environ", {"REBRICKABLE_API_KEY": "test-key"}):
             with patch.object(

@@ -1,12 +1,61 @@
 {% extends "base.html" %}
 {% block title %}Ma collection{% endblock %}
-{% block breadcrumb %}MA COLLECTION{% endblock %}
+{% block page_intro %}<h1 data-page-title>Ma collection</h1><p>Un résumé de tout ce que Brick Buddy suit : sets, pièces à réunir, inventaire, listes à acheter et valeur estimée.</p>{% endblock %}
 {% block content %}
-  <section class="page-intro">
-    <div><h1>Ma collection</h1><p>Un résumé de tout ce que Brick Buddy suit : sets, pièces à réunir, inventaire, listes à acheter et valeur estimée.</p></div>
+  <section class="dash-visuals" data-charts>
+    <h2>État de la collection</h2>
+    <div class="dash-panels">
+      <article class="dash-panel">
+        <h3>Taux de complétion des sets</h3>
+        <div class="dash-chart-wrap dash-chart-wrap-gauge dash-chart-wrap-donut">
+          <div class="dash-chart" data-chart="completion" aria-label="Sets complets : {{ details.completion.complete }} sur {{ details.completion.total }} ({{ details.completion.pct }} %) ; reste {{ details.completion.total - details.completion.complete }} à compléter"></div>
+          <span class="dash-chart-center"><strong>{{ details.completion.complete }} / {{ details.completion.total }}</strong><small>sets complets</small></span>
+        </div>
+      </article>
+
+      <article class="dash-panel">
+        <h3>Répartition des pièces suivies</h3>
+        <div class="dash-chart-wrap dash-chart-wrap-donut dash-chart-wrap-pieces">
+          <div class="dash-chart" data-chart="pieces" aria-label="Possédées : {{ fmt(visuals.pieces.owned) }} ({{ visuals.pieces.owned_pct }} %), à réunir : {{ fmt(visuals.pieces.to_gather) }} ({{ visuals.pieces.to_gather_pct }} %), à acheter : {{ fmt(visuals.pieces.to_buy) }} ({{ visuals.pieces.to_buy_pct }} %), sur {{ fmt(visuals.pieces.total) }} pièces"></div>
+          <span class="dash-chart-center"><strong>{{ fmt(visuals.pieces.total) }}</strong><small>pièces</small></span>
+        </div>
+      </article>
+
+      <article class="dash-panel">
+        <h3>Thèmes suivis</h3>
+        <div class="dash-chart-wrap dash-chart-wrap-donut dash-chart-wrap-themes">
+          <div class="dash-chart" data-chart="themes" aria-label="Thèmes suivis : {% for item in theme_slices %}{{ item.name }} {{ item.count }}{% if not loop.last %}, {% endif %}{% else %}aucun thème{% endfor %}"></div>
+          <span class="dash-chart-center"><strong>{{ details.themes|length }}</strong><small>thèmes</small></span>
+        </div>
+      </article>
+
+      <article class="dash-panel" data-panel="progress">
+        <h3>Avancement par set à assembler</h3>
+        {% if details.gathering %}
+        <ul class="dash-progress-list" aria-label="Avancement des sets à assembler">
+          {% for item in details.gathering[:4] %}
+          <li class="dash-progress-row">
+            <span class="dash-progress-head">
+              <span class="dash-category-name" title="{{ item.title }} · {{ item.set_num }}">{{ item.title }}</span>
+              <strong class="dash-category-value">{{ item.pct }} % · {{ fmt(item.remaining) }} p. restantes</strong>
+            </span>
+            <progress class="dash-bar dash-native-progress dash-progress-found" aria-label="{{ item.set_num }} : {{ item.pct }} % complété, {{ fmt(item.remaining) }} {% if item.remaining == 1 %}pièce restante{% else %}pièces restantes{% endif %}" value="{{ item.pct }}" max="100">{{ item.pct }} %</progress>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="dash-panel-note">Aucun set en recherche pour l'instant.</p>
+        {% endif %}
+      </article>
+    </div>
   </section>
+  <script type="application/json" id="dash-chart-data">{{ chart_data|tojson }}</script>
 
   <div class="dash-grid">
+    {% set sets_total = details.completion.total %}
+    {% set sets_complete = details.completion.complete %}
+    {% set sets_todo = sets_total - sets_complete %}
+    {% set complete_pct = ((100 * sets_complete / sets_total)|round|int) if sets_total else 0 %}
     <a class="dash-card" data-tint="sets" href="{{ url_for('sets_page') }}">
       <div class="dash-card-head"><span class="dash-icon" aria-hidden="true">▤</span><h2>Mes sets</h2></div>
       <div class="dash-stats">
@@ -14,43 +63,129 @@
         <span class="dash-stat"><strong>{{ summary.sets.copies }}</strong><span>exemplaires</span></span>
         <span class="dash-stat"><strong>{{ summary.sets.themes }}</strong><span>thèmes</span></span>
       </div>
+      <ul class="dash-category-list" aria-label="Sets complets et sets à finaliser">
+        <li class="dash-category-row">
+          <span class="dash-category-name">Complets</span>
+          <progress class="dash-bar dash-native-progress dash-progress-tone-found" aria-label="Sets complets : {{ sets_complete }} sur {{ sets_total }}" value="{{ sets_complete }}" max="{{ sets_total or 1 }}">{{ complete_pct }} %</progress>
+          <strong class="dash-category-value">{{ sets_complete }} ({{ complete_pct }} %)</strong>
+        </li>
+        <li class="dash-category-row">
+          <span class="dash-category-name">À finaliser</span>
+          <progress class="dash-bar dash-native-progress dash-progress-tone-missing" aria-label="Sets à finaliser : {{ sets_todo }} sur {{ sets_total }}" value="{{ sets_todo }}" max="{{ sets_total or 1 }}">{{ 100 - complete_pct if sets_total else 0 }} %</progress>
+          <strong class="dash-category-value">{{ sets_todo }} ({{ 100 - complete_pct if sets_total else 0 }} %)</strong>
+        </li>
+      </ul>
     </a>
     <a class="dash-card" data-tint="gathering" href="{{ url_for('pieces_page') }}">
       <div class="dash-card-head"><span class="dash-icon" aria-hidden="true">▦</span><h2>Pièces à réunir</h2></div>
       <div class="dash-stats">
         <span class="dash-stat"><strong>{{ summary.gathering.sets }}</strong><span>sets à assembler</span></span>
-        <span class="dash-stat"><strong>{{ summary.gathering.pieces }}</strong><span>pièces à trouver</span></span>
+        <span class="dash-stat"><strong>{{ fmt(summary.gathering.pieces) }}</strong><span>pièces à trouver</span></span>
       </div>
+      {% if summary.gathering.sets %}
+      <div class="dash-bar dash-segmented-bar" role="img" aria-label="Pièces déjà réunies : {{ fmt(details.gathering_found) }} ({{ details.gathering_pct }} %), à trouver : {{ fmt(summary.gathering.pieces) }} ({{ 100 - details.gathering_pct }} %)">
+        <svg class="dash-bar-shapes" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">
+          {% for segment in chart_data.gathering_segments %}<rect class="dash-segment dash-segment-{{ segment.name }}" x="{{ segment.x }}" y="0" width="{{ segment.width }}" height="1000"></rect>{% endfor %}
+        </svg>
+      </div>
+      <ul class="dash-legend-list dash-card-split-legend">
+        <li><span class="dash-swatch is-found" aria-hidden="true"></span>Déjà réunies : {{ fmt(details.gathering_found) }} · {{ details.gathering_pct }} %</li>
+        <li><span class="dash-swatch is-missing" aria-hidden="true"></span>À trouver : {{ fmt(summary.gathering.pieces) }} · {{ 100 - details.gathering_pct }} %</li>
+      </ul>
+      {% else %}
+      <p class="dash-card-note">Aucun set en recherche pour l'instant.</p>
+      {% endif %}
     </a>
     <a class="dash-card" data-tint="inventory" href="{{ url_for('inventory_page') }}">
       <div class="dash-card-head"><span class="dash-icon" aria-hidden="true">▥</span><h2>Inventaire</h2></div>
       <div class="dash-stats">
-        <span class="dash-stat"><strong>{{ summary.inventory.references }}</strong><span>références</span></span>
-        <span class="dash-stat"><strong>{{ summary.inventory.pieces }}</strong><span>pièces possédées</span></span>
-        <span class="dash-stat"><strong>{{ summary.inventory.stock_pieces }}</strong><span>en vrac</span></span>
+        <span class="dash-stat"><strong>{{ fmt(summary.inventory.references) }}</strong><span>références</span></span>
+        <span class="dash-stat"><strong>{{ fmt(summary.inventory.pieces) }}</strong><span>pièces possédées</span></span>
+        <span class="dash-stat"><strong>{{ fmt(summary.inventory.stock_pieces) }}</strong><span>en vrac</span></span>
       </div>
+      {% set en_vrac = ((100 * summary.inventory.stock_pieces / summary.inventory.pieces)|round|int) if summary.inventory.pieces else 0 %}
+      <ul class="dash-category-list dash-inventory-categories" aria-label="Répartition des pièces par couleur">
+        {% for item in chart_data.inventory_card %}
+        <li class="dash-category-row" aria-label="{{ item.name }} : {{ fmt(item.count) }} {% if item.count == 1 %}pièce{% else %}pièces{% endif %}, {{ item.pct }} %">
+          <span class="dash-category-name" title="{{ item.name }}">{{ item.name }}</span>
+          <progress class="dash-bar dash-native-progress dash-category-progress dash-progress-color-{{ loop.index0 }}" aria-label="{{ item.name }} : {{ fmt(item.count) }} {% if item.count == 1 %}pièce{% else %}pièces{% endif %}, {{ item.pct }} %" value="{{ item.bar_pct }}" max="100">{{ item.pct }} %</progress>
+          <strong class="dash-category-value">{{ fmt(item.count) }} ({{ item.pct }} %)</strong>
+        </li>
+        {% endfor %}
+      </ul>
+      <p class="dash-card-note">En vrac : {{ fmt(summary.inventory.stock_pieces) }} pièce{{ 's' if summary.inventory.stock_pieces != 1 else '' }}, soit {% if summary.inventory.stock_pieces and en_vrac < 1 %}moins de 1 %{% else %}{{ en_vrac }} %{% endif %} de l'inventaire.</p>
     </a>
     <a class="dash-card" data-tint="missing" href="{{ url_for('missing_page') }}">
       <div class="dash-card-head"><span class="dash-icon" aria-hidden="true">⌕</span><h2>Pièces manquantes</h2></div>
       <div class="dash-stats">
-        <span class="dash-stat"><strong>{{ summary.missing.references }}</strong><span>références à acheter</span></span>
-        <span class="dash-stat"><strong>{{ summary.missing.pieces }}</strong><span>pièces à acheter</span></span>
+        <span class="dash-stat"><strong>{{ fmt(summary.missing.references) }}</strong><span>références à acheter</span></span>
+        <span class="dash-stat"><strong>{{ fmt(summary.missing.pieces) }}</strong><span>pièces à acheter</span></span>
       </div>
+      <ul class="dash-category-list dash-missing-categories" aria-label="Catégories des références à acheter">
+        {% for item in chart_data.missing_card %}
+        <li class="dash-category-row" aria-label="{{ item.name }} : {{ fmt(item.count) }} {% if item.count == 1 %}référence{% else %}références{% endif %}, {{ item.pct }} %">
+          <span class="dash-category-name" title="{{ item.name }}">{{ item.name }}</span>
+          <progress class="dash-bar dash-native-progress dash-category-progress dash-progress-color-{{ loop.index0 }}" aria-label="{{ item.name }} : {{ fmt(item.count) }} {% if item.count == 1 %}pièce{% else %}pièces{% endif %}, {{ item.pct }} %" value="{{ item.bar_pct }}" max="100">{{ item.pct }} %</progress>
+          <strong class="dash-category-value">{{ fmt(item.count) }} ({{ item.pct }} %)</strong>
+        </li>
+        {% endfor %}
+      </ul>
+      {% if summary.missing.references %}
+      <p class="dash-card-note">De quoi terminer {{ sets_todo }} set{{ 's' if sets_todo != 1 else '' }} de ta collection.</p>
+      {% else %}
+      <p class="dash-card-note">Rien à acheter : tous tes sets sont complets.</p>
+      {% endif %}
     </a>
     <div class="dash-card" data-tint="build">
       <div class="dash-card-head"><span class="dash-icon" aria-hidden="true">✦</span><h2>Construire</h2></div>
       <div class="dash-stats">
-        <span class="dash-stat"><strong>{{ summary.building.instructions }}</strong><span>notices disponibles</span></span>
+        <span class="dash-stat"><strong>{{ details.with_notice }} / {{ summary.sets.numbers }}</strong><span>notices sur les sets</span></span>
         <span class="dash-stat"><strong>{{ summary.building.minifigs }}</strong><span>figurines suivies</span></span>
       </div>
+      {% set without_notice = summary.sets.numbers - details.with_notice %}
+      <ul class="dash-notice-progress" aria-label="{{ details.with_notice }} set(s) possédé(s) sur {{ summary.sets.numbers }} avec une notice, {{ details.notice_pct }} %">
+        <li class="dash-category-row">
+          <span class="dash-category-name">Avec notice</span>
+          <progress class="dash-bar dash-native-progress dash-progress-found dash-notice-track" value="{{ details.notice_pct }}" max="100">{{ details.notice_pct }} %</progress>
+          <strong class="dash-category-value">{{ details.with_notice }} ({{ details.notice_pct }} %)</strong>
+        </li>
+        <li class="dash-category-row">
+          <span class="dash-category-name">Sans notice</span>
+          <progress class="dash-bar dash-native-progress dash-progress-tone-slate" value="{{ 100 - details.notice_pct if summary.sets.numbers else 0 }}" max="100">{{ 100 - details.notice_pct if summary.sets.numbers else 0 }} %</progress>
+          <strong class="dash-category-value">{{ without_notice }} ({{ 100 - details.notice_pct if summary.sets.numbers else 0 }} %)</strong>
+        </li>
+      </ul>
+      {% if without_notice > 0 %}
+      <p class="dash-card-note">Ajoute une notice depuis « Construire », sur la carte du set dans <a href="{{ url_for('sets_page') }}">Mes sets</a>.</p>
+      {% elif summary.sets.numbers %}
+      <p class="dash-card-note">Chaque set de ta collection a sa notice.</p>
+      {% endif %}
     </div>
     <div class="dash-card" data-tint="value">
+      {% set has_value = summary.value and summary.value.total > 0 %}
+      {% set curve_min_days = 3 %}
       <div class="dash-card-head"><span class="dash-icon" aria-hidden="true">€</span><h2>Valeur estimée</h2></div>
-      {% if summary.value and summary.value.total > 0 %}
+      {% if has_value %}
         <div class="dash-stats">
           <span class="dash-stat"><strong>{{ '%.0f'|format(summary.value.total) }} €</strong><span>valeur des pièces connues</span></span>
-          <span class="dash-stat"><strong>{{ summary.value.priced_parts }}</strong><span>pièces avec un prix</span></span>
+          <span class="dash-stat"><strong>{{ fmt(summary.value.priced_parts) }}</strong><span>pièces avec un prix</span></span>
         </div>
+        {% if value_points|length >= curve_min_days %}
+          {% set first_point = value_points[0] %}
+          {% set last_point = value_points[-1] %}
+          <div class="dash-value-chart" data-value-chart role="img" aria-label="Valeur estimée sur {{ value_points|length }} jours : de {{ '%.0f'|format(first_point.amount) }} € à {{ '%.0f'|format(last_point.amount) }} €"></div>
+          <script type="application/json" id="dash-value-data">{{ value_points|tojson }}</script>
+          <p class="dash-card-note">Depuis le {{ first_point.date[8:10] }}/{{ first_point.date[5:7] }} : {{ '%+.0f'|format(last_point.amount - first_point.amount) }} € sur {{ value_points|length }} jours relevés.</p>
+        {% else %}
+          <div class="dash-value-empty">
+            <div class="dash-category-row">
+              <span class="dash-category-name">Jours relevés</span>
+              <progress class="dash-bar dash-native-progress dash-progress-tone-found" value="{{ value_points|length }}" max="{{ curve_min_days }}" aria-label="{{ value_points|length }} jour(s) relevé(s) sur {{ curve_min_days }}">{{ value_points|length }} / {{ curve_min_days }}</progress>
+              <strong class="dash-category-value">{{ value_points|length }} / {{ curve_min_days }}</strong>
+            </div>
+            <p class="dash-card-note">La courbe de la valeur apparaît à partir de {{ curve_min_days }} jours de relevés : un relevé est pris chaque jour où tu ouvres l'accueil.</p>
+          </div>
+        {% endif %}
       {% elif show_prices %}
         <p>La relève des prix est en cours : la valeur s'affichera dès le premier prix connu.</p>
       {% else %}

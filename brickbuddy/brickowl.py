@@ -1,4 +1,5 @@
 """Client BrickOwl : prix et références « BOID-couleur »."""
+from . import config
 from . import db
 from . import prices
 from . import rebrickable
@@ -52,6 +53,8 @@ def brickowl_request_summary(query):
 
 def brickowl_get(path, params=None):
     """Requête vers l'API BrickOwl, cadencée comme celle de Rebrickable."""
+    if not config.external_requests_enabled():
+        return {}
     api_key = settings.setting_value("BRICKOWL_API_KEY")
     if not api_key:
         raise RuntimeError("Ajoutez la clé BrickOwl sur la page Paramètres, ou BRICKOWL_API_KEY dans le fichier .env, pour afficher les prix.")
@@ -139,18 +142,28 @@ def fetch_set_boids(set_num):
         page = rebrickable.rebrickable_get(path)
         pages += 1
         for item in page.get("results", []):
-            part_num = str(item.get("part_num") or "").strip()
-            if not part_num:
+            if item.get("is_spare"):
                 continue
-            rows += 1
+            part = item.get("part") if isinstance(item.get("part"), dict) else item
+            color = item.get("color") if isinstance(item.get("color"), dict) else item
+            part_num = str(part.get("part_num") or "").strip()
+            if not part_num or part_num.startswith("fig-"):
+                continue
+            raw_color_id = color.get("id") if isinstance(item.get("color"), dict) else item.get("color_id")
+            if raw_color_id is None:
+                continue
             try:
-                color_id = int(item.get("color_id") or 0)
+                color_id = int(raw_color_id)
             except (TypeError, ValueError):
                 continue
-            if color_id == prices.MINIFIG_COLOR_ID:
+            if color_id < 0:
                 continue
-            brickowl_part = brickowl_external_id(item.get("external_ids"), "BrickOwl")
-            brickowl_color = brickowl_color_ids().get(color_id)
+            rows += 1
+            brickowl_part = brickowl_external_id(part.get("external_ids"), "BrickOwl")
+            brickowl_color = (
+                brickowl_external_id(color.get("external_ids"), "BrickOwl")
+                or brickowl_color_ids().get(color_id)
+            )
             if brickowl_part and brickowl_color:
                 boids[(part_num, color_id)] = f"{brickowl_part}-{brickowl_color}"
         path = rebrickable._rebrickable_next_page(page.get("next"))
@@ -161,6 +174,8 @@ def fetch_set_boids(set_num):
 def brickowl_color_ids():
     """Table « couleur Rebrickable → numéro BrickOwl », rechargée une fois par jour."""
     cache = BRICKOWL_COLOR_CACHE
+    if not config.external_requests_enabled():
+        return cache["ids"]
     if cache["ids"] and time.time() - cache["fetched_at"] < prices.PRICE_REFRESH_SECONDS:
         return cache["ids"]
     mapping = {}
@@ -173,7 +188,8 @@ def brickowl_color_ids():
                 color_id, brickowl_color_id = int(row.get("id")), int(brickowl_color)
             except (TypeError, ValueError):
                 continue
-            if color_id > 0 and brickowl_color_id > 0:
+            # La couleur 0 chez Rebrickable est le noir (« Black »), pas une figurine.
+            if color_id >= 0 and brickowl_color_id > 0:
                 mapping[color_id] = brickowl_color_id
         next_page = page.get("next")
         if next_page:

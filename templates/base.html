@@ -6,10 +6,7 @@
   <meta name="theme-color" content="#171717">
   <title>{% block title %}Brick Buddy{% endblock %} · LEGO</title>
   <link rel="icon" type="svg+xml" href="{{ url_for('static', filename='favicon.svg', v=asset_version('favicon.svg')) }}">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  {# Seules les polices sont chargées en différé : le premier tracé est déjà final. #}
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/fonts.css', v=asset_version('css/fonts.css')) }}">
   {# Une feuille par souci, dans cet ordre : tokens, squelette, socle, composants, écrans, puis les largeurs. #}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/variables.css', v=asset_version('css/variables.css')) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/critical.css', v=asset_version('css/critical.css')) }}">
@@ -30,12 +27,15 @@
   <script src="{{ url_for('static', filename='js/inventory.js', v=asset_version('js/inventory.js')) }}" defer></script>
   <script src="{{ url_for('static', filename='js/instructions.js', v=asset_version('js/instructions.js')) }}" defer></script>
   <script src="{{ url_for('static', filename='js/images.js', v=asset_version('js/images.js')) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/highcharts.js', v=asset_version('js/highcharts.js')) }}" defer></script>
+  <script src="{{ url_for('static', filename='js/dashboard.js', v=asset_version('js/dashboard.js')) }}" defer></script>
 </head>
 <body>
   <div class="app-shell">
     <aside class="sidebar">
       <a class="brand" href="{{ url_for('index') }}"><span class="brand-mark">B</span><span>brick<span class="brand-light">buddy</span></span></a>
-      <nav class="main-nav" aria-label="Navigation principale">
+      <button class="nav-toggle" type="button" aria-label="Ouvrir le menu" aria-expanded="false" aria-controls="main-nav"><span aria-hidden="true">☰</span></button>
+      <nav class="main-nav" id="main-nav" aria-label="Navigation principale">
         <a class="nav-link {{ 'active' if request.endpoint == 'index' else '' }}" href="{{ url_for('index') }}">
           <span class="nav-icon">⌂</span><span>Accueil</span>
         </a>
@@ -47,6 +47,9 @@
         </a>
         <a class="nav-link {{ 'active' if request.endpoint == 'inventory_page' else '' }}" href="{{ url_for('inventory_page') }}">
           <span class="nav-icon">▥</span><span>Inventaire</span>
+        </a>
+        <a class="nav-link {{ 'active' if request.endpoint == 'verify_set_page' else '' }}" href="{{ url_for('verify_set_page') }}">
+          <span class="nav-icon">✓</span><span>Vérifier un set</span>
         </a>
         <a class="nav-link {{ 'active' if request.endpoint == 'missing_page' else '' }}" href="{{ url_for('missing_page') }}">
           <span class="nav-icon">⌕</span><span>Pièces manquantes</span><span class="nav-count nav-count-alert" data-nav-count="missing">{{ nav_stats.missing_count }}</span>
@@ -66,14 +69,13 @@
 
     <main class="main-area">
       <header class="topbar">
-        {# L'en-tête ne porte que le nom de la page, dans la teinte du site. #}
-        <span class="topbar-title"><span aria-hidden="true">✦</span><span data-page-title>{% block breadcrumb %}MA COLLECTION{% endblock %}</span></span>
-        <div class="topbar-actions">
-          {# L'export ne concerne que les pièces à acquérir : il n'apparaît que là. #}
-          {% if request.endpoint == 'missing_page' %}
-            <a class="export-link" href="{{ url_for('export_bricklink', scope='owned') }}">Exporter la liste <span>↗</span></a>
-          {% endif %}
+        <div class="topbar-intro">
+          {% block page_intro %}
+          <h1 data-page-title>Ma collection</h1>
+          <p>Un résumé de tout ce que Brick Buddy suit.</p>
+          {% endblock %}
         </div>
+        <div class="topbar-actions"></div>
       </header>
       {# Zone remplacée sans rechargement par la couche commune (static/js/core.js). #}
       <div class="content-area" data-page-results>
@@ -96,6 +98,15 @@
         <button class="button button-danger" value="confirm" data-confirm-button>Retirer le set</button>
       </div>
     </form>
+  </dialog>
+  {# Une seule popin pour tous les carrousels de sets, hors de la zone remplacée. #}
+  <dialog class="set-gallery-dialog" data-gallery-dialog>
+    <div class="gallery-dialog-content">
+      <button class="gallery-dialog-close" type="button" data-gallery-close aria-label="Fermer">×</button>
+      <button class="button button-outline instruction-carousel-arrow" type="button" data-gallery-dialog-prev aria-label="Photo précédente en grand">←</button>
+      <img class="gallery-dialog-image" data-gallery-full src="" alt="Photo agrandie du set">
+      <button class="button button-outline instruction-carousel-arrow" type="button" data-gallery-dialog-next aria-label="Photo suivante en grand">→</button>
+    </div>
   </dialog>
 </body>
 </html>

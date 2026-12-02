@@ -6,10 +6,13 @@ Chaque test pilote l'app par son client de test, sur une base temporaire.
 from unittest.mock import patch
 import csv
 import io
+import sqlite3
 import time
 import xml.etree.ElementTree as ET
 from brickbuddy import brickowl
+from brickbuddy import db
 from brickbuddy import prices
+from brickbuddy import rates
 from brickbuddy import rebrickable
 import app as legolist
 import urllib.error
@@ -19,6 +22,9 @@ from testbase import PRICE_HISTORY
 from testbase import SilentThread
 from testbase import SuiteTests
 
+# Ces tests exercent les clients avec des réponses bouchonnées ; les sockets
+# externes restent interdites par conftest.py même avec le coupe-circuit levé.
+@patch.dict("os.environ", {"EXTERNAL_REQUESTS_ENABLED": "true"})
 class PrixTests(SuiteTests):
     def test_bricklink_and_brickowl_exports_aggregate_piece_quantities(self):
         self.add_set_and_part()
@@ -37,6 +43,32 @@ class PrixTests(SuiteTests):
 
         brickowl_rows = list(csv.reader(io.StringIO(self.client.get("/export/brickowl.csv").data.decode("utf-8"))))
         self.assertEqual(brickowl_rows, [["ItemNo", "Color", "Qty"], ["3001", "4", "5"]])
+
+    def test_set_price_targets_reads_inventory_boids_and_skips_fresh_prices(self):
+        parts = [
+            {"part_num": "3001", "color_id": 4, "brickowl_boid": "771344-81"},
+            {"part_num": "3002", "color_id": 5, "brickowl_boid": ""},
+            {"part_num": "3001", "color_id": 4, "brickowl_boid": "771344-81"},
+        ]
+        with patch.dict("os.environ", self.price_env):
+            self.assertEqual(
+                prices.set_price_targets(parts), [("3001", 4, "771344-81")]
+            )
+            self.record_price("3001", 4, 2, boid="771344-81")
+            self.assertEqual(prices.set_price_targets(parts), [])
+
+    def test_refresh_set_prices_remembers_boids_and_starts_targeted_run(self):
+        parts = [{"part_num": "3001", "color_id": 4, "brickowl_boid": "771344-81"}]
+        with patch.dict("os.environ", self.price_env), patch.object(
+            prices.threading, "Thread", SilentThread
+        ):
+            self.assertEqual(prices.refresh_set_prices(parts), 1)
+        with legolist.database() as connection:
+            boid = connection.execute(
+                "SELECT boid FROM part_boids WHERE part_num = ? AND color_id = ?",
+                ("3001", 4),
+            ).fetchone()["boid"]
+        self.assertEqual(boid, "771344-81")
 
     def test_fetch_set_inventory_captures_brickowl_references(self):
         inventory_page = {
@@ -628,6 +660,70 @@ class PrixTests(SuiteTests):
         self.assertEqual(prices.price_eur(1234.0), "1\u202f234 €")
         self.assertEqual(prices.price_eur(12345.6), "12\u202f346 €")
 
+    def test_the_settings_gauge_reports_progress(self):
+        self.own_a_part()
+        with legolist.database() as connection:
+            connection.execute(
+                "UPDATE price_refresh_state SET running_since = ?, "
+                "progress_done = 3, progress_total = 40 WHERE id = 1",
+                (time.time(),),
+            )
+        with patch.dict("os.environ", self.price_env, clear=False):
+            state = self.client.get("/parametres/prix/progression").get_json()
+        self.assertEqual(state, {"running": True, "done": 3, "total": 40})
+
+    def test_the_settings_gauge_is_hidden_between_refreshes(self):
+        self.own_a_part()
+        with patch.dict("os.environ", self.price_env, clear=False):
+            idle = self.client.get("/parametres/prix/progression").get_json()
+            hidden_page = self.client.get("/parametres").get_data(as_text=True)
+        self.assertEqual(idle, {"running": False, "done": 0, "total": 0})
+        self.assertIn("data-price-progress", hidden_page)
+        self.assertIn("hidden", hidden_page.split("data-price-progress")[1].split(">")[0])
+
+        with legolist.database() as connection:
+            connection.execute(
+                "UPDATE price_refresh_state SET running_since = ?, progress_done = 1, "
+                "progress_total = 4 WHERE id = 1",
+                (time.time(),),
+            )
+        with patch.dict("os.environ", self.price_env, clear=False):
+            running_page = self.client.get("/parametres").get_data(as_text=True)
+        gauge = running_page.split("data-price-progress")[1].split(">")[0]
+        self.assertNotIn("hidden", gauge)
+        self.assertIn('value="1"', running_page)
+        self.assertIn('max="4"', running_page)
+
+    def test_a_refresh_advances_the_gauge_piece_by_piece(self):
+        self.own_a_part()
+        self.client.post("/stock", data={"part_num": "3004", "color_id": "1", "quantity": "2"})
+        with legolist.database() as connection:
+            connection.executemany(
+                "INSERT INTO part_boids (part_num, color_id, boid) VALUES (?, ?, ?)",
+                [("3001", 4, "771344-81"), ("3004", 1, "771344-39")],
+            )
+        seen = []
+        original = prices.save_price_progress
+
+        def spy(done, total):
+            seen.append((done, total))
+            original(done, total)
+
+        with patch.dict("os.environ", self.price_env, clear=False), patch.object(
+            brickowl, "brickowl_get", lambda path, params=None: dict(PRICE_HISTORY)
+        ), patch.object(prices, "save_price_progress", spy), patch.object(
+            legolist.threading, "Thread", ImmediateThread
+        ):
+            self.client.get("/inventaire")
+        # Le total est connu avant la première pièce, puis la jauge avance à chaque référence.
+        self.assertEqual(seen, [(0, 2), (1, 2), (2, 2)])
+        with legolist.database() as connection:
+            state = connection.execute(
+                "SELECT progress_done, progress_total, running_since FROM price_refresh_state"
+            ).fetchone()
+        self.assertEqual((state["progress_done"], state["progress_total"]), (2, 2))
+        self.assertEqual(state["running_since"], 0)
+
     def test_price_refresh_is_skipped_without_the_option(self):
         self.own_a_part()
         calls = []
@@ -636,3 +732,331 @@ class PrixTests(SuiteTests):
         ), patch.object(legolist.threading, "Thread", ImmediateThread):
             self.client.get("/inventaire")
         self.assertEqual(calls, [])
+
+    def test_minifig_price_is_estimated_from_its_components(self):
+        """Une figurine n'a pas de référence BrickOwl : son prix vient de ses composants connus."""
+        set_id = self.create_collected_set()
+        with legolist.database() as connection:
+            connection.execute(
+                """INSERT INTO set_parts
+                   (set_id, part_num, part_name, color_id, color_name, quantity, missing_quantity, item_type)
+                   VALUES (?, 'fig-000123', 'Figurine', 0, 'Figurine', 1, 0, 'minifig')""",
+                (set_id,),
+            )
+            connection.executemany(
+                """INSERT INTO minifig_parts
+                   (set_id, fig_num, part_num, part_name, color_id, color_name, quantity, missing_quantity)
+                   VALUES (?, 'fig-000123', ?, 'Composant', 4, 'Red', ?, 0)""",
+                [(set_id, "3001", 2), (set_id, "3002", 1)],
+            )
+        self.record_price("3001", 4, 0.5)
+        self.record_price("3002", 4, 0.5)
+        with patch.dict("os.environ", self.price_env, clear=False):
+            with legolist.database() as connection:
+                price_map = prices.load_price_map(connection)
+                targets = prices.price_targets(connection)
+            expected = round(1.5 * rates.current_rate(), 2)
+        # 2 × 0,50 £ + 1 × 0,50 £ = 1,50 £ converti, sans requête supplémentaire.
+        self.assertEqual(price_map[("fig-000123", 0)], expected)
+        self.assertEqual(targets, [])  # la figurine n'entre pas dans la file BrickOwl
+
+    def test_the_daily_price_refresh_starts_from_the_entry_page(self):
+        """Ouvrir l'application suffit : la relève du jour ne dépend pas de l'inventaire."""
+        self.own_a_part()
+        self.name_part_color("Red")
+        calls = []
+
+        with patch.dict("os.environ", self.price_env, clear=False), patch.object(
+            brickowl, "brickowl_get",
+            lambda path, params=None: (calls.append(dict(params or {})), dict(PRICE_HISTORY))[1],
+        ), patch.object(
+            rebrickable, "rebrickable_get", self.fake_rebrickable_lookup()
+        ), patch.object(rates, "request_rate_refresh", lambda: None), patch.object(
+            legolist.threading, "Thread", ImmediateThread
+        ):
+            page = self.client.get("/")
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual(calls, [{"boid": "771344-81"}])
+        with legolist.database() as connection:
+            row = connection.execute(
+                "SELECT price_gbp FROM part_prices WHERE part_num = '3001'"
+            ).fetchone()
+            state = connection.execute(
+                "SELECT last_refresh_date FROM price_refresh_state WHERE id = 1"
+            ).fetchone()
+        self.assertEqual(row["price_gbp"], 0.42)
+        self.assertEqual(state["last_refresh_date"], time.strftime("%Y-%m-%d"))
+
+    def test_the_button_only_releases_prices_that_are_missing_or_old(self):
+        """Le bouton relance la file, sans redemander les prix encore à jour."""
+        self.own_a_part()
+        self.record_price("3001", 4, 0.5, boid="771344-81")  # relevé à l'instant
+        self.client.post("/stock", data={"part_num": "3004", "color_id": "1", "quantity": "1"})
+        self.record_price(
+            "3004", 1, 0.2, boid="771344-39", fetched_at=time.time() - 2 * 24 * 3600
+        )
+        with legolist.database() as connection:
+            connection.execute(
+                "UPDATE price_refresh_state SET last_refresh_date = ? WHERE id = 1",
+                (time.strftime("%Y-%m-%d"),),
+            )
+        calls = []
+
+        def fake_brickowl_get(path, params=None):
+            calls.append((path, dict(params or {})))
+            return dict(PRICE_HISTORY)
+
+        with patch.dict("os.environ", self.price_env, clear=False), patch.object(
+            brickowl, "brickowl_get", fake_brickowl_get
+        ), patch.object(
+            rebrickable, "rebrickable_get", self.fake_rebrickable_lookup()
+        ), patch.object(legolist.threading, "Thread", ImmediateThread):
+            self.client.post(
+                "/parametres/prix/rafraichir", data={"csrf_token": "test-csrf-token"}
+            )
+        # Seule la référence périmée a été redemandée.
+        self.assertEqual(calls, [("catalog/price_history", {"boid": "771344-39"})])
+        with legolist.database() as connection:
+            prices_rows = {
+                row["part_num"]: row["price_gbp"]
+                for row in connection.execute("SELECT part_num, price_gbp FROM part_prices")
+            }
+        self.assertEqual(prices_rows["3001"], 0.5)
+        self.assertEqual(prices_rows["3004"], 0.42)
+
+    def test_one_failing_reference_does_not_stop_the_others(self):
+        self.own_a_part()
+        self.client.post("/stock", data={"part_num": "3004", "color_id": "1", "quantity": "2"})
+        with legolist.database() as connection:
+            connection.executemany(
+                "INSERT INTO part_boids (part_num, color_id, boid) VALUES (?, ?, ?)",
+                [("3001", 4, "771344-81"), ("3004", 1, "771344-39")],
+            )
+
+        def fake_brickowl_get(path, params=None):
+            if (params or {}).get("boid") == "771344-81":
+                raise RuntimeError("BrickOwl a répondu avec l'erreur 500.")
+            return dict(PRICE_HISTORY)
+
+        with self.capture_logs() as logged:
+            with patch.dict("os.environ", self.price_env, clear=False), patch.object(
+                brickowl, "brickowl_get", fake_brickowl_get
+            ), patch.object(legolist.threading, "Thread", ImmediateThread):
+                self.client.get("/inventaire")
+        with legolist.database() as connection:
+            priced = {
+                row["part_num"]
+                for row in connection.execute(
+                    "SELECT part_num FROM part_prices WHERE price_gbp > 0"
+                ).fetchall()
+            }
+        # La référence fautive est sautée, la suivante est bien relevée.
+        self.assertEqual(priced, {"3004"})
+        self.assertIn("référence 1/2 ignorée", logged())
+
+    def test_brickowl_reference_refresh_does_not_hold_a_write_lock(self):
+        """Les références de tous les sets sont cherchées sans bloquer le portique.
+
+        Chaque requête Rebrickable prend le verrou d'écriture pour son portique :
+        écrire en base entre deux sets faisait mourir la relève sur
+        « database is locked ».
+        """
+        with legolist.database() as connection:
+            for set_num in ("1000-1", "2000-1"):
+                connection.execute(
+                    """INSERT INTO sets (set_num, title, in_collection, in_gathering)
+                       VALUES (?, ?, 1, 0)""",
+                    (set_num, f"Set {set_num}"),
+                )
+                connection.execute(
+                    """INSERT INTO set_parts
+                       (set_id, part_num, part_name, color_id, color_name, quantity, missing_quantity)
+                       VALUES ((SELECT id FROM sets WHERE set_num = ?), ?, 'Pièce', 4, 'Red', 1, 0)""",
+                    (set_num, f"30{set_num[0]}1"),
+                )
+
+        def fake_fetch_set_boids(set_num):
+            # Mime le portique de Rebrickable : une autre connexion écrit en base.
+            connection = sqlite3.connect(db.DATABASE_PATH)
+            try:
+                connection.execute("PRAGMA busy_timeout = 100")
+                connection.execute("BEGIN IMMEDIATE")
+                connection.execute(
+                    "UPDATE rebrickable_request_gate SET next_request_at = next_request_at + 1"
+                )
+                connection.commit()
+            finally:
+                connection.close()
+            return {(f"30{set_num[0]}1", 4): f"771344-8{set_num[0]}"}, 1
+
+        with patch.object(brickowl, "fetch_set_boids", fake_fetch_set_boids):
+            with legolist.database() as connection:
+                prices.refresh_known_boids(connection)
+        with legolist.database() as connection:
+            stored = connection.execute("SELECT COUNT(*) AS n FROM part_boids").fetchone()["n"]
+        self.assertEqual(stored, 2)
+
+    @patch.object(rates, "rate_payload", lambda: {})
+    def test_black_parts_and_nested_rebrickable_boids_are_resolved_while_minifigs_are_skipped(self):
+        """La couleur 0 (Black) reçoit son prix, et les figurines ne font plus avorter la relève."""
+        set_id = self.create_collected_set("75193")
+        self.insert_set_part(set_id, "3001", color_id=0, quantity=2, missing_quantity=0, color_name="Black")
+        with legolist.database() as connection:
+            for index in range(6):
+                connection.execute(
+                    """INSERT INTO set_parts
+                       (set_id, part_num, part_name, color_id, color_name, quantity, missing_quantity, item_type)
+                       VALUES (?, ?, ?, 0, 'Figurine', 1, 0, 'minifig')""",
+                    (set_id, f"fig-000{index}", f"Figurine {index}"),
+                )
+
+        def fake_rebrickable_get(path):
+            if path.startswith("colors/"):
+                return {
+                    "results": [
+                        {"id": 0, "name": "Black", "external_ids": {"BrickOwl": {"ext_ids": [38]}}},
+                        {"id": 4, "name": "Red", "external_ids": {"BrickOwl": {"ext_ids": [81]}}},
+                    ],
+                    "next": None,
+                }
+            if path.startswith("sets/75193-1/parts/"):
+                return {
+                    "results": [
+                        {
+                            "part": {"part_num": "3001", "external_ids": {"BrickOwl": ["771344"]}},
+                            "color": {"id": 0, "external_ids": {"BrickOwl": {"ext_ids": [38]}}},
+                            "is_spare": False,
+                        },
+                        {
+                            "part": {"part_num": "3002", "external_ids": {"BrickOwl": ["771345"]}},
+                            "color": {"id": 4, "external_ids": {"BrickOwl": {"ext_ids": [81]}}},
+                            "is_spare": True,
+                        },
+                    ],
+                    "next": None,
+                }
+            raise AssertionError(f"Requête Rebrickable inattendue : {path}")
+
+        brickowl_calls = []
+
+        def fake_brickowl_get(path, params=None):
+            brickowl_calls.append((path, dict(params or {})))
+            return dict(PRICE_HISTORY)
+
+        color_id_snapshot = {}
+        with patch.dict("os.environ", self.price_env, clear=False), patch.object(
+            rebrickable, "rebrickable_get", fake_rebrickable_get
+        ), patch.object(brickowl, "brickowl_get", fake_brickowl_get), patch.object(
+            legolist.threading, "Thread", ImmediateThread
+        ):
+            self.client.get("/")
+            color_id_snapshot.update(brickowl.brickowl_color_ids())
+            settings_page = self.client.get("/parametres").get_data(as_text=True)
+
+        self.assertEqual(color_id_snapshot.get(0), 38)
+        self.assertEqual(brickowl_calls, [("catalog/price_history", {"boid": "771344-38"})])
+        with legolist.database() as connection:
+            price = connection.execute(
+                "SELECT boid, price_gbp FROM part_prices WHERE part_num = '3001' AND color_id = 0"
+            ).fetchone()
+            self.assertEqual(prices.price_targets(connection), [])
+        self.assertEqual((price["boid"], price["price_gbp"]), ("771344-38", 0.42))
+        self.assertIn("prix connu pour 1 référence sur 1", settings_page)
+
+    def test_a_recent_price_is_not_refetched(self):
+        """Un prix relevé il y a moins de 24 h sort de la file : pas de requête inutile."""
+        self.own_a_part()
+        self.record_price(
+            "3001", 4, 0.25, boid="771344-81", fetched_at=time.time() - 60 * 60
+        )
+        with legolist.database() as connection:
+            connection.execute(
+                "INSERT INTO part_boids (part_num, color_id, boid) VALUES ('3001', 4, '771344-81')"
+            )
+            targets = prices.price_targets(connection)
+        self.assertEqual(targets, [])
+
+    @patch.object(rates, "rate_payload", lambda: {})
+    def test_interrupted_refresh_does_not_mark_the_day_as_done(self):
+        """Si la relève s'interrompt sur erreur réseau, le jour n'est pas marqué terminé."""
+        with legolist.database() as connection:
+            for index in range(6):
+                connection.execute(
+                    """INSERT INTO stock_parts (part_num, part_name, color_id, color_name, quantity)
+                       VALUES (?, ?, 4, 'Red', 1)""",
+                    (f"3{index:03d}", f"Pièce {index}"),
+                )
+                connection.execute(
+                    "INSERT INTO part_boids (part_num, color_id, boid) VALUES (?, 4, ?)",
+                    (f"3{index:03d}", f"77134{index}-81"),
+                )
+
+        def failing_brickowl_get(path, params=None):
+            raise RuntimeError("BrickOwl indisponible")
+
+        with patch.dict("os.environ", self.price_env, clear=False), patch.object(
+            brickowl, "brickowl_get", failing_brickowl_get
+        ), patch.object(legolist.threading, "Thread", ImmediateThread):
+            self.client.get("/")
+
+        with legolist.database() as connection:
+            state = connection.execute(
+                "SELECT last_refresh_date, running_since FROM price_refresh_state WHERE id = 1"
+            ).fetchone()
+        self.assertEqual(state["last_refresh_date"], "")
+        self.assertEqual(state["running_since"], 0)
+
+    def test_black_boid_migration_cleans_poisoned_entries_once(self):
+        """La migration purge les anciens marqueurs vides de couleur 0 une seule fois."""
+        with legolist.database() as connection:
+            connection.execute("UPDATE price_refresh_state SET black_boids_migrated = 0 WHERE id = 1")
+            connection.execute("INSERT INTO part_boids (part_num, color_id, boid) VALUES ('3001', 0, '')")
+            connection.execute("INSERT INTO part_boids (part_num, color_id, boid) VALUES ('3002', 4, '')")
+            connection.execute(
+                "INSERT INTO part_prices (part_num, color_id, boid, price_gbp, fetched_at) VALUES ('3001', 0, '', 0, 9999999999)"
+            )
+        legolist.initialize_database()
+        with legolist.database() as connection:
+            self.assertIsNone(
+                connection.execute(
+                    "SELECT 1 FROM part_boids WHERE part_num = '3001' AND color_id = 0"
+                ).fetchone()
+            )
+            self.assertIsNotNone(
+                connection.execute(
+                    "SELECT 1 FROM part_boids WHERE part_num = '3002' AND color_id = 4"
+                ).fetchone()
+            )
+            self.assertIsNone(
+                connection.execute(
+                    "SELECT 1 FROM part_prices WHERE part_num = '3001' AND color_id = 0"
+                ).fetchone()
+            )
+            # Une fois migré, un futur marqueur vide légitime sur la couleur 0 est conservé.
+            connection.execute("INSERT INTO part_boids (part_num, color_id, boid) VALUES ('3003', 0, '')")
+        legolist.initialize_database()
+        with legolist.database() as connection:
+            self.assertIsNotNone(
+                connection.execute(
+                    "SELECT 1 FROM part_boids WHERE part_num = '3003' AND color_id = 0"
+                ).fetchone()
+            )
+
+    def test_settings_count_ignores_minifigs_and_counts_gathering_references(self):
+        set_id = self.create_collected_set()
+        self.insert_set_part(set_id, "3001", color_id=0, quantity=1, missing_quantity=0, color_name="Black")
+        self.insert_set_part(set_id, "fig-0001", color_id=0, quantity=1, missing_quantity=0,
+                             part_name="Figurine", color_name="Figurine")
+        with legolist.database() as connection:
+            connection.execute(
+                "UPDATE set_parts SET item_type = 'minifig' WHERE part_num = 'fig-0001'"
+            )
+            self.assertEqual(prices.priceable_references(connection), 1)
+        # Un set en recherche compte aussi, même si aucune pièce n'est encore trouvée.
+        gathering_id = self.create_gathering_set()
+        self.insert_set_part(gathering_id, "3002", color_id=4, quantity=1, missing_quantity=1)
+        with legolist.database() as connection:
+            self.assertEqual(prices.priceable_references(connection), 2)
+        with patch.dict("os.environ", self.price_env, clear=False):
+            page = self.client.get("/parametres").get_data(as_text=True)
+        self.assertIn("sur 2.", page)

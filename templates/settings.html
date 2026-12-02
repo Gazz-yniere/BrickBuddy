@@ -1,11 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Paramètres{% endblock %}
-{% block breadcrumb %}PARAMÈTRES{% endblock %}
+{% block page_intro %}<h1 data-page-title>Paramètres</h1><p>Ces réglages passent devant ceux du fichier <code>.env</code>. Les clés enregistrées restent dans ta base locale : elles ne sont jamais affichées ni journalisées.</p>{% endblock %}
 {% block content %}
-  <section class="page-intro">
-    <div><h1>Paramètres</h1><p>Ces réglages passent devant ceux du fichier <code>.env</code>. Les clés enregistrées restent dans ta base locale : elles ne sont jamais affichées ni journalisées. La pastille indique d'où vient la clé utilisée aujourd'hui.</p></div>
-  </section>
-
   <form class="settings-card" method="post" action="{{ url_for('settings_update') }}">
     <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
     <h2>Connexion aux services</h2>
@@ -13,28 +9,28 @@
 
     <div class="setting-field">
       <label for="rebrickable-key">REBRICKABLE_API_KEY</label>
+      <input id="rebrickable-key" type="password" name="REBRICKABLE_API_KEY" autocomplete="off" placeholder="{{ 'Remplacer la clé enregistrée' if 'REBRICKABLE_API_KEY' in saved_names else 'Saisir la clé Rebrickable…' }}">
+      <p class="collection-note">Laisser le champ vide retire la clé enregistrée : l'option revient au fichier .env.</p>
       {% if 'REBRICKABLE_API_KEY' in saved_names %}
-        <span class="setting-badge">Enregistrée dans l'app</span>
+        <span class="setting-badge is-saved">Enregistrée dans l'app</span>
       {% elif 'REBRICKABLE_API_KEY' in env_names %}
-        <span class="setting-badge is-off">Clé du fichier .env</span>
+        <span class="setting-badge is-env">Clé du fichier .env</span>
       {% else %}
         <span class="setting-badge is-off">Aucune clé</span>
       {% endif %}
-      <input id="rebrickable-key" type="password" name="REBRICKABLE_API_KEY" autocomplete="off" placeholder="{{ 'Remplacer la clé enregistrée' if 'REBRICKABLE_API_KEY' in saved_names else 'Saisir la clé Rebrickable…' }}">
-      <p class="collection-note">Laisser le champ vide retire la clé enregistrée : l'option revient au fichier .env.</p>
     </div>
 
     <div class="setting-field">
       <label for="brickowl-key">BRICKOWL_API_KEY</label>
+      <input id="brickowl-key" type="password" name="BRICKOWL_API_KEY" autocomplete="off" placeholder="{{ 'Remplacer la clé enregistrée' if 'BRICKOWL_API_KEY' in saved_names else 'Saisir la clé BrickOwl…' }}">
+      <p class="collection-note">Laisser le champ vide retire la clé enregistrée : l'option revient au fichier .env.</p>
       {% if 'BRICKOWL_API_KEY' in saved_names %}
-        <span class="setting-badge">Enregistrée dans l'app</span>
+        <span class="setting-badge is-saved">Enregistrée dans l'app</span>
       {% elif 'BRICKOWL_API_KEY' in env_names %}
-        <span class="setting-badge is-off">Clé du fichier .env</span>
+        <span class="setting-badge is-env">Clé du fichier .env</span>
       {% else %}
         <span class="setting-badge is-off">Aucune clé</span>
       {% endif %}
-      <input id="brickowl-key" type="password" name="BRICKOWL_API_KEY" autocomplete="off" placeholder="{{ 'Remplacer la clé enregistrée' if 'BRICKOWL_API_KEY' in saved_names else 'Saisir la clé BrickOwl…' }}">
-      <p class="collection-note">Laisser le champ vide retire la clé enregistrée : l'option revient au fichier .env.</p>
     </div>
 
     <div class="setting-field">
@@ -42,7 +38,7 @@
         <input type="checkbox" id="show-prices" name="SHOW_PRICES" {{ 'checked' if show_prices }}>
         Afficher les prix estimés de l'inventaire
       </label>
-      <p class="collection-note">Nécessite une clé BrickOwl. La relève quotidienne des prix se lance au premier affichage de l'inventaire.</p>
+      <p class="collection-note">Nécessite une clé BrickOwl. La relève quotidienne des prix se lance à l'ouverture de l'application.</p>
     </div>
 
     <button class="button button-primary" type="submit">Enregistrer <span>→</span></button>
@@ -65,11 +61,16 @@
   <div class="settings-card">
     <h2>Prix des pièces</h2>
     {% if price_info %}
-      <p>La relève automatique de toutes les pièces possédées se lance une fois par jour, en arrière-plan. Le bouton ci-dessous la relance immédiatement.</p>
+      <p>La relève automatique ne demande que les pièces sans prix ou périmées, une fois par jour, en arrière-plan, à l'ouverture de l'application. Le bouton ci-dessous la lance immédiatement ; la jauge indique la progression.</p>
       <div class="rate-line">
         <small>Prix indicatifs relevés chez BrickOwl{% if price_info.date %} le {{ price_info.date }}{% endif %} · prix connu pour {{ price_info.covered }} référence{{ 's' if price_info.covered != 1 }} sur {{ price_info.total }}.</small>
         {% if price_info.running %}<span class="setting-badge is-off" data-price-running>Relevé en cours…</span>{% endif %}
       </div>
+      <div class="price-gauge" data-price-progress data-progress-url="{{ url_for('price_progress') }}"{% if not price_info.progress.running %} hidden{% endif %}>
+        <progress max="{{ price_info.progress.total or 1 }}"{% if price_info.progress.total %} value="{{ price_info.progress.done }}"{% endif %}></progress>
+        <span class="price-gauge-label" data-progress-label>{% if price_info.progress.total %}{{ price_info.progress.done }} pièces sur {{ price_info.progress.total }}{% else %}Recherche des pièces…{% endif %}</span>
+      </div>
+      <p class="collection-note">Les figurines et les références non publiées par Rebrickable n'ont pas de prix.</p>
       <form class="rate-refresh" method="post" action="{{ url_for('refresh_prices') }}">
         <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
         <button class="button button-outline" type="submit">Rafraîchir les prix</button>

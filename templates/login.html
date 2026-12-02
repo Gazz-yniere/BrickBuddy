@@ -6,10 +6,7 @@
   <meta name="theme-color" content="#171717">
   <title>Connexion · LEGO</title>
   <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg', v=asset_version('favicon.svg')) }}">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  {# Seules les polices sont chargées en différé : la carte se structure avec le CSS local. #}
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/fonts.css', v=asset_version('css/fonts.css')) }}">
   {# Les mêmes feuilles partagées que les écrans, puis la feuille de la carte. #}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/variables.css', v=asset_version('css/variables.css')) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/critical.css', v=asset_version('css/critical.css')) }}">

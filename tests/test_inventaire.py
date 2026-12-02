@@ -4,6 +4,7 @@ Chaque test pilote l'app par son client de test, sur une base temporaire.
 """
 
 import re
+import unittest
 from unittest.mock import patch
 import xml.etree.ElementTree as ET
 from brickbuddy import inventory
@@ -666,6 +667,7 @@ class InventaireTests(SuiteTests):
             response.data,
         )
 
+    @patch.dict("os.environ", {"EXTERNAL_REQUESTS_ENABLED": "true"})
     def test_verify_set_page_without_api_key_shows_configuration_message(self):
         page = self.client.get("/inventaire/verifier")
         self.assertEqual(page.status_code, 200)
@@ -687,6 +689,33 @@ class InventaireTests(SuiteTests):
             "Numéro de set invalide : 10312/2.".encode("utf-8"), page.data
         )
 
+    @patch.dict("os.environ", {"EXTERNAL_REQUESTS_ENABLED": "true"})
+    def test_verify_page_shows_shares_sources_and_ranking(self):
+        set_id = self.create_collected_set()
+        with legolist.database() as connection:
+            connection.execute(
+                """INSERT INTO set_parts
+                   (set_id, part_num, part_name, color_id, color_name, quantity, missing_quantity)
+                   VALUES (?, '3001', 'Brique', 4, 'Red', 2, 0)""",
+                (set_id,),
+            )
+        inventory_parts = [{
+            "part_num": "3001", "part_name": "Brique", "color_id": 4,
+            "color_name": "Red", "quantity": 2, "item_type": "part", "image_url": "",
+        }]
+        with patch.dict("os.environ", {"REBRICKABLE_API_KEY": "cle-de-test"}, clear=False):
+            with patch.object(rebrickable, "fetch_set_inventory",
+                              return_value=({"name": "Set test"}, inventory_parts)):
+                page = self.client.get("/inventaire/verifier?set_num=75193").get_data(as_text=True)
+        self.assertIn('class="dash-chart-wrap dash-chart-wrap-donut verify-donut"', page)
+        self.assertIn('data-chart="pieces"', page)
+        self.assertIn('id="dash-chart-data"', page)
+        self.assertNotIn("--stock:", page)
+        self.assertIn('id="origine-sets"', page)
+        self.assertIn('href="/sets?q=', page)
+        self.assertIn("Sets à démonter suggérés", page)
+
+    @patch.dict("os.environ", {"EXTERNAL_REQUESTS_ENABLED": "true"})
     def test_verify_set_page_compares_needed_with_owned_parts(self):
         self.add_stock_part("3001", color_id=4, quantity=4)
         collected_id = self.create_collected_set("75192")
@@ -772,6 +801,7 @@ class InventaireTests(SuiteTests):
         self.assertNotIn(b'data-part="3001"', page.data)
         self.assertIn(b'data-part="3002" data-color="4" data-total="2"', page.data)
 
+    @patch.dict("os.environ", {"EXTERNAL_REQUESTS_ENABLED": "true"})
     def test_verify_set_counts_reserved_parts_as_owned_in_sets(self):
         gathering_id = self.create_gathering_set("31145")
         self.insert_set_part(
@@ -840,15 +870,19 @@ class InventaireTests(SuiteTests):
             ).fetchone()
         self.assertIsNone(stored)
 
-    def test_export_button_only_on_the_missing_parts_page(self):
+    def test_export_only_from_the_bottom_panel(self):
         self.add_set_and_part()
         for path in ("/pieces", "/sets", "/inventaire"):
             page = self.client.get(path).get_data(as_text=True)
             self.assertNotIn("export-link", page)
+            self.assertNotIn("Exporter la liste", page)
             self.assertNotIn("export-panel", page)
         missing = self.client.get("/manquantes").get_data(as_text=True)
-        self.assertIn('class="export-link"', missing)
+        self.assertNotIn("export-link", missing)
+        self.assertNotIn("Exporter la liste", missing)
         self.assertIn("export-panel", missing)
+        self.assertIn("BrickLink XML", missing)
+        self.assertIn("BrickOwl CSV", missing)
 
 if __name__ == "__main__":
     unittest.main()

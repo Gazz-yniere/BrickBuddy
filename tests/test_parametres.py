@@ -11,6 +11,8 @@ from testbase import SilentThread
 from testbase import SuiteTests
 
 
+# Les relevés testés ci-dessous utilisent des services explicitement bouchonnés.
+@patch.dict("os.environ", {"EXTERNAL_REQUESTS_ENABLED": "true"})
 class ParametresTests(SuiteTests):
     def test_saved_key_is_never_shown_or_logged(self):
         with self.capture_logs() as logged:
@@ -27,10 +29,20 @@ class ParametresTests(SuiteTests):
 
         self.assertEqual(settings.setting("REBRICKABLE_API_KEY"), "cle-secrete")
         self.assertIn("Enregistrée dans l'app", page)
+        self.assertIn("setting-badge is-saved", page)
         self.assertNotIn("cle-secrete", page)
         self.assertNotIn("cle-brickowl-secrete", page)
         self.assertNotIn("cle-secrete", logged())
         self.assertIn("REBRICKABLE_API_KEY", logged())
+
+    def test_key_origin_badge_is_last_and_green_for_the_env_file(self):
+        with patch.dict("os.environ", {"REBRICKABLE_API_KEY": "cle-du-fichier"}, clear=False):
+            page = self.client.get("/parametres").get_data(as_text=True)
+        field = page.split('<div class="setting-field">')[1].split("</div>")[0]
+        self.assertIn("setting-badge is-env", field)
+        note_position = field.index("Laisser le champ vide")
+        badge_position = field.index("Clé du fichier .env")
+        self.assertGreater(badge_position, note_position)
 
     def test_saved_setting_beats_the_env_file_and_an_empty_field_removes_it(self):
         with patch.dict("os.environ", {"REBRICKABLE_API_KEY": "cle-du-fichier"}, clear=False):

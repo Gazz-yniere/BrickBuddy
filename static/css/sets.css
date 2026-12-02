@@ -13,41 +13,98 @@
 
 .collection-set-list { display: grid; gap: 7px; }
 .collection-theme > .collection-set-list { padding: 9px; }
-.collection-set-summary { display: flex; min-height: 66px; align-items: center; gap: 10px; padding: 10px 14px; cursor: pointer; list-style: none; }
+/* Une ligne par set, comme une rangée de tableau : visuel, nom, état, avancement,
+   notice, puis l'action principale et les icônes. Les largeurs étroites
+   replient les actions sous la ligne (responsive.css). */
+.collection-set-card { border-color: var(--tile-line); background: var(--panel-deep); transition: border-color .16s ease; }
+.collection-set-card:hover, .collection-set-card[open] { border-color: var(--line); }
+.collection-set-summary { display: flex; min-height: 66px; align-items: center; gap: 12px; padding: 9px 12px; cursor: pointer; list-style: none; }
 .collection-set-summary::-webkit-details-marker { display: none; }
-.collection-set-heading { display: flex; min-width: 180px; flex: 1 1 auto; flex-wrap: wrap; align-items: center; gap: 10px; }
+.collection-set-summary > .collection-set-chevron { margin-left: 2px; }
+.collection-set-heading { display: flex; min-width: 0; flex: 1 1 auto; align-items: center; gap: 12px; }
+.collection-status { display: inline-flex; min-height: 26px; flex: 0 0 auto; align-items: center; justify-content: center; min-width: 80px; padding: 3px 10px; border: 1px solid var(--accent-line); border-radius: 7px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.collection-status.is-incomplete { color: var(--accent-ink); background: var(--accent-bg); }
+.collection-status.is-complete { border-color: var(--found-line); color: var(--found-ink); background: var(--found-bg); }
+/* Avancement : légende et pourcentage au-dessus de la barre, le reste à trouver à côté */
+.collection-set-heading .set-progress { display: grid; min-width: 0; flex: 0 0 268px; grid-template-columns: minmax(0, 1fr) 92px; align-items: center; justify-content: stretch; column-gap: 12px; row-gap: 6px; color: var(--muted-strong); }
+.collection-progress-caption { display: flex; grid-column: 1; grid-row: 1; justify-content: space-between; gap: 8px; color: var(--ink); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.collection-progress-pct { color: var(--muted-strong); font-weight: 700; }
+.collection-set-heading .collection-progress { grid-column: 1; grid-row: 2; }
+.collection-progress-missing { grid-column: 2; grid-row: 1 / span 2; color: var(--muted); font-size: 12px; line-height: 1.3; white-space: normal; }
+.collection-progress-missing strong { display: block; color: var(--missing-color); font: 700 17px/1.1 var(--font-display); }
+.collection-progress-missing.is-done strong { color: var(--found-color); }
+.collection-progress { display: block; width: 100%; height: 7px; overflow: hidden; border: 0; border-radius: 999px; appearance: none; background: var(--chart-track); }
+.collection-progress::-webkit-progress-bar { border-radius: 999px; background: var(--chart-track); }
+.collection-progress.is-incomplete::-webkit-progress-value { border-radius: 999px; background: var(--missing-color); }
+.collection-progress.is-complete::-webkit-progress-value { border-radius: 999px; background: var(--found-color); }
+.collection-progress.is-incomplete::-moz-progress-bar { border-radius: 999px; background: var(--missing-color); }
+.collection-progress.is-complete::-moz-progress-bar { border-radius: 999px; background: var(--found-color); }
 .collection-set-summary .set-title { display: grid; min-width: 0; flex: 1; gap: 4px; }
 .collection-set-summary .set-title strong { overflow: hidden; color: var(--ink); font: 600 14px var(--font-display); text-overflow: ellipsis; white-space: nowrap; }
-.collection-set-summary .set-title small { color: var(--muted-strong); font-size: 12px; }
+.collection-set-summary .set-title small { overflow: hidden; color: var(--muted-strong); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .collection-set-content { border-top: 1px solid var(--line); }
 
 /* Actions d'un set : une ligne de pastilles, chacune à son emplacement */
-.collection-set-controls { display: grid; min-width: 0; flex: 0 0 auto; align-items: center; gap: 6px; grid-auto-rows: 30px; grid-template-columns: 30px 82px 30px 60px 60px 60px 110px 110px 30px 30px; grid-template-areas: "link build refresh year image theme complete follow add remove"; }
+.collection-set-controls { position: relative; display: flex; min-width: 0; flex: 0 0 auto; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
+.set-controls-tail { display: flex; gap: 6px; }
 .collection-set-controls form { margin: 0; }
 .collection-set-controls .button { min-height: 30px; padding: 0 9px; border: 0; border-radius: 999px; color: var(--control-ink); background: var(--control-bg); font-size: 12px; white-space: nowrap; }
 .collection-set-controls .button:hover { color: var(--control-hover-ink); background: var(--control-hover-bg); }
 /* Boutons réduits à leur icône (lien externe, actualisation) : la pastille garde 30 px */
-.collection-set-controls .button-icon { display: grid; padding: 0; place-items: center; font-size: 15px; line-height: 1; }
+.collection-set-controls .button-icon { display: grid; width: 34px; flex: 0 0 34px; padding: 0; place-items: center; font-size: 15px; line-height: 1; }
 /* Un exemplaire de plus : la pastille se colore ; « en recherche » reste neutre */
-.collection-set-controls form:not(.collection-control-add):not(.collection-control-remove) .button { width: 100%; }
+.collection-set-controls form:not(.collection-control-add):not(.collection-control-remove) .button { width: var(--control-width, 100%); }
+/* Largeurs fixes : ni « Construire » qui s'étire, ni icône qui rétrécit. */
+.collection-control-build, .collection-control-complete, .collection-control-follow { --control-width: 110px; }
+.collection-set-controls .collection-control-build { width: 110px; flex: 0 0 110px; }
+.collection-set-controls .collection-control-search-view { min-width: 110px; }
+.collection-set-controls .is-primary { order: -1; }
+.collection-set-controls .collection-control-build.is-primary { border: 1px solid var(--found-line); color: var(--on-found); background: var(--found-color); }
+/* « Voir les pièces » a sa propre teinte : ni le vert de « Construire », ni
+   l'orange de « Rechercher », tous deux visibles sur d'autres cartes. */
+.collection-set-controls .collection-control-search-view.is-primary { border: 1px solid var(--chart-teal); color: var(--on-tone); background: var(--chart-teal); }
+.collection-set-controls .collection-control-follow.is-primary .button { border: 1px solid var(--missing-color); color: var(--on-found); background: var(--missing-color); }
+.collection-control-refresh { --control-width: 34px; }
 .collection-set-controls form:has(input[name="return_to"]) .button { color: var(--accent-ink); background: var(--accent-warm); }
 .collection-set-controls form:has(input[name="in_gathering"]) .button { color: var(--control-ink); background: var(--control-bg); }
-.collection-set-controls .rebrickable-link { grid-area: link; color: var(--link-ink); background: var(--link-bg); }
+.collection-set-controls .rebrickable-link { color: var(--link-ink); background: var(--link-bg); }
 .collection-set-controls .rebrickable-link:hover { background: var(--link-hover-bg); }
-.collection-control-build { grid-area: build; }
-.collection-control-refresh { grid-area: refresh; }
-.collection-control-year { grid-area: year; }
-.collection-control-image { grid-area: image; }
-.collection-control-theme { grid-area: theme; }
-.collection-control-complete { grid-area: complete; }
-.collection-control-follow { grid-area: follow; }
-.collection-control-add { grid-area: add; }
-.collection-control-remove { grid-area: remove; }
 /* « Ajouter un exemplaire » et « retirer » : la pastille ronde reste à 30 px */
-.collection-set-controls .set-copy-button { width: 30px; height: 30px; }
+.collection-set-controls .set-copy-button { width: 34px; height: 34px; flex: 0 0 34px; }
 .collection-set-controls .copy-add { border-radius: 9px; color: var(--accent-ink); background: var(--accent-warm); }
 .collection-set-controls .copy-remove { border-color: var(--remove-line); color: var(--remove-ink); background: var(--control-bg); }
 .collection-set-controls .copy-remove:hover { border-color: var(--remove-hover-line); color: var(--remove-hover-ink); background: var(--remove-hover-bg); }
+/* Icônes rapides : toujours visibles, en teinte discrète ; l'accent au survol. */
+.collection-icon-action { transition: color .12s ease, background-color .12s ease; }
+.collection-set-controls .rebrickable-link.collection-icon-action,
+.collection-set-controls .collection-control-refresh.collection-icon-action .button,
+.collection-set-controls .copy-add,
+.collection-set-controls .set-menu-toggle { border: 1px solid var(--tile-line); color: var(--muted-strong); background: var(--control-bg); }
+.collection-set-controls .rebrickable-link.collection-icon-action:hover,
+.collection-set-controls .collection-control-refresh.collection-icon-action .button:hover,
+.collection-set-controls .copy-add:hover,
+.collection-set-controls .set-menu-toggle:hover { border-color: var(--accent-line); color: var(--accent-ink); background: var(--accent-warm); }
+.collection-set-controls .copy-add { border-radius: 50%; }
+.collection-set-card:focus-within { border-color: var(--line); }
+
+/* Menu « ⋯ » : le reste des actions, ouvert au clic, fermé par Échap ou par un
+   clic ailleurs (static/js/core.js). La carte du menu ouvert passe au-dessus. */
+.set-menu { position: relative; }
+.collection-set-controls .set-menu-toggle { font-size: 18px; letter-spacing: 1px; }
+.collection-set-controls .set-menu-toggle[aria-expanded="true"] { color: var(--purple); background: var(--accent-warm); }
+.collection-set-card:has(.set-menu-panel:not([hidden])) { z-index: 25; }
+.set-menu-panel { position: absolute; top: calc(100% + 6px); right: 0; z-index: 40; display: grid; width: max-content; min-width: 250px; max-width: 320px; gap: 2px; padding: 6px; border: 1px solid var(--dialog-line); border-radius: 12px; background: var(--dialog-bg); box-shadow: 0 14px 34px var(--shadow-image); cursor: default; }
+.set-menu-panel[hidden] { display: none; }
+.set-menu-heading { margin: 6px 8px 2px; color: var(--muted); font-size: 11px; font-weight: 800; letter-spacing: .8px; text-transform: uppercase; }
+.set-menu-heading:first-child { margin-top: 2px; }
+.set-menu-form { margin: 0; }
+.collection-set-controls .set-menu-item { display: flex; width: 100%; min-height: 34px; flex: none; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 8px; color: var(--ink); background: transparent; font-size: 13px; font-weight: 600; text-align: left; white-space: nowrap; cursor: pointer; }
+.collection-set-controls .set-menu-item:hover, .collection-set-controls .set-menu-item:focus-visible { color: var(--accent-ink); background: var(--accent-bg); outline: none; }
+.collection-set-controls .set-menu-item:disabled { opacity: .45; cursor: default; }
+.collection-set-controls .set-menu-item:disabled:hover { color: var(--ink); background: transparent; }
+.set-menu-icon { display: grid; width: 18px; flex: 0 0 18px; place-items: center; color: var(--purple); font-size: 14px; }
+.collection-set-controls .set-menu-item.is-danger, .set-menu-item.is-danger .set-menu-icon { color: var(--danger-ink); }
+.collection-set-controls .set-menu-item.is-danger:hover, .collection-set-controls .set-menu-item.is-danger:focus-visible { color: var(--remove-hover-ink); background: var(--remove-hover-bg); }
 
 /* Groupe de couleur d'un set, puis ses pièces */
 .collection-color-group + .collection-color-group { border-top: 1px solid var(--line); }
@@ -57,15 +114,27 @@
 .collection-color-header strong { flex: 1; min-width: 0; overflow: hidden; color: var(--ink); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 .collection-color-header > span:not(.color-swatch):not(.collection-color-chevron) { color: var(--muted-strong); font-size: 12px; white-space: nowrap; }
 .set-part-list { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); align-items: start; gap: 6px; padding: 8px; }
-.collection-part-card { display: grid; min-width: 0; align-content: start; gap: 5px; padding: 6px; border: 1px solid var(--tile-line); border-radius: 9px; background: var(--panel-deep); }
+/* Une seule colonne bornée à la carte : rien (nom, boutons, pièces d'une
+   figurine) ne peut l'élargir ni en déborder. */
+.collection-part-card { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 5px; padding: 6px; border: 1px solid var(--tile-line); border-radius: 9px; background: var(--panel-deep); }
 .collection-part-image { display: grid; width: 100px; max-width: 100%; height: auto; aspect-ratio: 1 / 1; justify-self: center; place-items: center; object-fit: contain; border: 1px solid var(--image-line); border-radius: 7px; color: var(--image-ink); background: var(--image-bg); }
 .collection-part-copy { display: grid; min-width: 0; align-content: center; gap: 2px; }
 .collection-part-copy strong, .collection-part-copy span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Le nom tient sur deux lignes, réservées sur chaque carte pour garder les rangées alignées */
+.collection-part-copy strong { display: -webkit-box; min-height: calc(2em * 1.35); white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .collection-part-copy strong { color: var(--ink); font-size: 13px; font-weight: 600; line-height: 1.35; }
 .collection-part-copy span { color: var(--muted-strong); font-size: 12px; }
-.collection-part-controls.set-status-form { justify-content: flex-end; flex-wrap: wrap; gap: 3px; padding: 0 3px; }
-.collection-part-count { display: inline-flex; align-items: baseline; white-space: nowrap; }
+/* Reste à trouver à gauche, boutons à droite, sur une seule ligne */
+.collection-part-controls.set-status-form { flex-wrap: nowrap; justify-content: space-between; gap: 3px; padding: 0 2px; }
+.collection-part-count { display: inline-flex; min-width: 0; align-items: baseline; white-space: nowrap; }
 .collection-part-count .part-total { color: var(--muted); font-size: 12px; }
 .collection-part-controls .set-missing-count { min-width: 0; font-size: 15px; }
 .collection-part-buttons { display: flex; flex: 0 0 auto; gap: 2px; margin-left: auto; }
-.collection-part-controls .set-step-button, .collection-part-controls .set-complete-part { width: 34px; height: 34px; }
+.collection-part-controls .set-step-button, .collection-part-controls .set-complete-part { width: var(--step-size); height: var(--step-size); }
+.collection-part-controls .set-step-button { font-size: calc(var(--step-size) * .62); }
+.collection-part-controls .set-complete-part svg { width: calc(var(--step-size) * .55); height: calc(var(--step-size) * .55); }
+
+/* Figurine : ses pièces se déplient sous un pied discret, en liste verticale
+   dans la carte — le même composant que sur « Pièces à réunir ». */
+.collection-part-card > .minifig-parts { margin-top: 2px; }
+.collection-part-card > .minifig-parts > .minifig-parts-summary { padding: 6px 2px 0; }

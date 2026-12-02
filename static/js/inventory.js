@@ -74,6 +74,11 @@ function updateColorGroup(group) {
   if (colorTotal) {
     colorTotal.textContent = `/${quantityTotal}`;
   }
+  const colorProgress = group.querySelector(".color-progress");
+  if (colorProgress && quantityTotal > 0) {
+    colorProgress.max = quantityTotal;
+    colorProgress.value = Math.max(0, quantityTotal - missing);
+  }
   group.open = missing > 0;
 }
 
@@ -217,6 +222,23 @@ document.addEventListener("change", (event) => {
   if (select instanceof HTMLSelectElement && select.id === "stock-color") {
     syncStockColorName(select);
   }
+});
+
+// « Pièces à réunir » : un clic n'importe où sur une carte de set (hors
+// boutons, formulaires et liens) l'ajoute au filtre ou l'en retire. Le lien
+// du titre porte l'adresse et passe par la mise à jour sans rechargement.
+document.addEventListener("click", (event) => {
+  if (!(event.target instanceof Element) || event.defaultPrevented) {
+    return;
+  }
+  const card = event.target.closest(".candidate-card[data-set-filter]");
+  if (!card || event.target.closest("a, button, form, input, select, label, summary, dialog")) {
+    return;
+  }
+  if (window.getSelection()?.toString()) {
+    return; // l'utilisateur sélectionne du texte, pas un filtre
+  }
+  card.querySelector("a.candidate-select")?.click();
 });
 
 document.addEventListener("submit", async (event) => {
@@ -369,11 +391,14 @@ document.addEventListener("submit", async (event) => {
     }
 
     updateMinifigComponent(form, result.missing_quantity);
-    const card = form.closest(".piece-card");
-    const parentForm = card.querySelector(
+    // La même carte de figurine vit sur « Pièces à réunir » (piece-card) et
+    // dans le détail d'un set de « Mes sets » (collection-part-card).
+    const card = form.closest(".piece-card, .collection-part-card");
+    const isCollectionCard = card?.matches(".collection-part-card") ?? false;
+    const parentForm = card?.querySelector(
       `.set-status-form[action$="/parts/${result.parent_id}/missing"]`,
     );
-    if (result.gathering_complete) {
+    if (result.gathering_complete && !isCollectionCard) {
       removeCompletedGatheringSet(result.set_id);
     } else if (parentForm) {
       const isComplete = result.missing === 0;
@@ -385,7 +410,11 @@ document.addEventListener("submit", async (event) => {
       parentForm.querySelector('button[name="change"][value="1"]').disabled =
         result.missing >= result.parent_quantity;
       parentForm.querySelector(".set-complete-part").disabled = isComplete;
-      refreshPieceCard(card);
+      if (isCollectionCard) {
+        card.classList.toggle("part-done", isComplete);
+      } else {
+        refreshPieceCard(card);
+      }
       const setCard = document.querySelector(`.candidate-grid .set-card[data-set-id="${result.set_id}"]`);
       if (setCard) {
         setCard.querySelector(".set-progress strong").textContent = result.set_missing;

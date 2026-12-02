@@ -732,3 +732,35 @@ class FigurinesTests(SuiteTests):
         self.assertEqual(remaining_sets, 0)
         self.assertEqual(remaining_parts, 0)
         self.assertEqual(remaining_set_parts, 0)
+
+    def test_set_detail_shows_minifig_parts_like_pieces_page(self):
+        """Mes sets : les pièces d'une figurine reprennent le composant de « Pièces à réunir »."""
+        set_id = self.create_collected_set("10312")
+        with legolist.database() as connection:
+            connection.execute(
+                """
+                INSERT INTO set_parts
+                    (set_id, part_num, part_name, color_id, color_name,
+                     quantity, missing_quantity, item_type)
+                VALUES (?, 'fig-000123', 'Figurine test', 0, 'Figurine', 1, 1, 'minifig')
+                """,
+                (set_id,),
+            )
+            inventory.replace_set_minifig_parts(
+                connection,
+                set_id,
+                [{"fig_num": "fig-000123", "part_num": "3001", "part_name": "Brique 2 x 4",
+                  "color_id": 4, "color_name": "Rouge", "quantity": 1}],
+            )
+            part_id = connection.execute(
+                "SELECT id FROM minifig_parts WHERE set_id = ?", (set_id,)
+            ).fetchone()["id"]
+
+        page = self.client.get(f"/sets/{set_id}/pieces").get_data(as_text=True)
+        self.assertIn('class="minifig-parts-list"', page)
+        self.assertIn('class="minifig-part-status-form', page)
+        self.assertIn(f'action="/minifig-parts/{part_id}/status"', page)
+        self.assertIn('class="minifig-part-missing-total"', page)
+        self.assertIn(f'data-minifig-set="{set_id}"', page)
+        # Le numéro du set est déjà en tête de la carte : il n'est pas répété.
+        self.assertNotIn("Pièces · 10312-1", page)

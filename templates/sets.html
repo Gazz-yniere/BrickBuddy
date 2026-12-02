@@ -1,12 +1,7 @@
 {% extends "base.html" %}
-{% import "_minifig_parts.html" as minifig_ui %}
 {% block title %}Mes sets{% endblock %}
-{% block breadcrumb %}MES SETS{% endblock %}
+{% block page_intro %}<h1 data-page-title>Mes sets</h1><div class="missing-total"><strong>{{ set_count }}</strong><span>set{{ 's' if set_count != 1 else '' }} suivi{{ 's' if set_count != 1 else '' }}</span></div><p>Les sets que tu as vérifiés et que tu possèdes, indépendamment des pièces en vrac.</p>{% endblock %}
 {% block content %}
-  <section class="page-intro">
-    <div><h1>Mes sets</h1><p>Les sets que tu as vérifiés et que tu possèdes, indépendamment des pièces en vrac.</p></div>
-    <div class="missing-total"><strong>{{ set_count }}</strong><span>set{{ 's' if set_count != 1 else '' }} suivi{{ 's' if set_count != 1 else '' }}</span></div>
-  </section>
   <section class="add-set-card">
     <div class="add-set-icon">＋</div><div class="add-set-copy"><h2>Ajouter directement un set</h2><p>Il sera ajouté à ta collection sans apparaître dans les sets à réunir.</p></div>
     <form class="add-form" action="{{ url_for('add_set') }}" method="post">
@@ -14,8 +9,8 @@
       <label class="sr-only" for="collection_set_num">Référence du set LEGO à ajouter à Mes sets</label>
       <input id="collection_set_num" name="set_num" placeholder="Ex. 10312 ou 31145-1" required>
       {% if not has_api_key %}<label class="sr-only" for="collection_theme_name">Thème du set (facultatif)</label><input id="collection_theme_name" name="theme_name" placeholder="Thème (facultatif)">{% endif %}
-      <button class="button button-primary" type="submit">Ajouter à Mes sets <span>→</span></button>
-      <button class="button button-outline" type="submit" name="all_parts_found" value="1">J'ai toutes les pièces ✓</button>
+      <button class="button button-primary" type="submit">+ Ajouter</button>
+      <button class="button button-outline" type="submit" name="all_parts_found" value="1">✓ J'ai toutes les pièces</button>
     </form>
   </section>
   <div class="section-heading">
@@ -35,61 +30,57 @@
           {% for set in theme.sets %}
           <details class="set-card collection-set-card" data-set-id="{{ set.id }}">
           <summary class="collection-set-summary">
+            {% set complete = set.total > 0 and set.missing == 0 %}
+            {% set found = set.total - set.missing %}
+            {% set found_pct = ((100 * found / set.total)|round(0, 'floor')|int) if set.total else 0 %}
+            {% set build_primary = complete %}
+            {% set search_primary = not complete and set.in_gathering %}
+            {% set follow_primary = not complete and not set.in_gathering %}
             <div class="collection-set-heading">
               {% if set.set_image_url %}<img class="collection-set-image" src="{{ set.set_image_url|local_image_url }}" alt="Image du set {{ set.set_num }}" loading="lazy">{% else %}<span class="collection-set-image collection-set-image-placeholder" aria-hidden="true">🧱</span>{% endif %}
-              <span class="set-title"><strong>{{ set.title }}{% if set.copy_count > 1 %} · exemplaire {{ set.copy_number }}{% endif %}</strong><small>Réf. {{ set.set_num }} · {{ set.year or 'Année inconnue' }} · {{ set.total }} pièces</small></span>
+              <span class="set-title"><strong title="{{ set.title }}">{{ set.title }}{% if set.copy_count > 1 %} · exemplaire {{ set.copy_number }}{% endif %}</strong><small title="Réf. {{ set.set_num }} · {{ set.year or 'Année inconnue' }} · {{ set.total }} pièces">Réf. {{ set.set_num }} · {{ set.year or 'Année inconnue' }} · {{ set.total }} pièces</small></span>
+              <span class="collection-status {{ 'is-complete' if complete else 'is-incomplete' }}">{{ 'Complet' if complete else 'Incomplet' }}</span>
+              <span class="set-progress">
+                <span class="collection-progress-caption"><span>{{ found }} / {{ set.total }} pièces</span>{% if set.total %}<span class="collection-progress-pct">{{ found_pct }} %</span>{% endif %}</span>
+                <progress class="collection-progress {{ 'is-complete' if complete else 'is-incomplete' }}" value="{{ found }}" max="{{ set.total if set.total else 1 }}" aria-label="{{ found }} pièces trouvées sur {{ set.total }}"></progress>
+                <span class="collection-progress-missing {{ 'is-done' if complete else '' }}">{% if set.total %}<strong>{{ set.missing }}</strong> à trouver{% else %}<strong hidden>0</strong>Aucune pièce enregistrée{% endif %}</span>
+              </span>
               {% if set.instruction_count %}<span class="set-instructions" title="Notice{{ 's' if set.instruction_count > 1 else '' }} enregistrée{{ 's' if set.instruction_count > 1 else '' }} pour la réf. {{ set.set_num }} · partagée{{ 's' if set.instruction_count > 1 else '' }} entre les exemplaires" aria-label="{{ set.instruction_count }} notice{{ 's' if set.instruction_count > 1 else '' }} enregistrée{{ 's' if set.instruction_count > 1 else '' }} pour ce set"><span aria-hidden="true">▤</span><span class="set-instructions-label">{{ set.instruction_count }} notice{{ 's' if set.instruction_count > 1 else '' }}</span></span>{% else %}<span class="set-instructions is-empty" title="Aucune notice enregistrée pour la réf. {{ set.set_num }} : utilise « Construire » puis la recherche LEGO" aria-label="Aucune notice enregistrée pour ce set"><span aria-hidden="true">▤</span><span class="set-instructions-label">Pas de notice</span></span>{% endif %}
-              <span class="set-progress"><strong>{{ set.missing }}</strong><span>à trouver</span></span>
-              <span class="collection-set-chevron" aria-hidden="true"></span>
             </div>
+            {# Une action principale dans la ligne, les icônes rapides, puis le menu
+               « ⋯ » qui regroupe le reste, ouvert au clic (static/js/core.js). #}
+            {% set follow_label = 'Pause' if set.in_gathering else 'Rechercher' %}
+            {% set follow_title = 'Arrêter de chercher les pièces de ce set' if set.in_gathering else 'Ajouter les pièces de ce set à « Pièces à réunir »' %}
             <div class="collection-set-controls">
-              <a class="button button-outline button-small button-icon rebrickable-link" href="https://rebrickable.com/sets/{{ set.set_num }}/" target="_blank" rel="noopener noreferrer" title="Voir la fiche du set {{ set.set_num }} sur Rebrickable" aria-label="Voir la fiche du set {{ set.set_num }} sur Rebrickable">↗</a>
-              <a class="button button-outline button-small collection-control-build" href="{{ url_for('set_instructions', set_id=set.id, construire=1) }}" data-build-instructions>Construire</a>
-              {% if has_api_key %}<form class="collection-control-refresh" action="{{ url_for('refresh_set_inventory', set_id=set.id) }}" method="post"><input type="hidden" name="return_to" value="sets"><button class="button button-outline button-small button-icon" type="submit" title="Réimporter l'inventaire du set depuis Rebrickable" aria-label="Actualiser l'inventaire de {{ set.title }}">↻</button></form>{% endif %}
-              {% if not set.year and has_api_key %}<form class="collection-control-year" action="{{ url_for('refresh_set_info', set_id=set.id) }}" method="post"><button class="button button-outline button-small" type="submit" title="Récupérer l'année depuis Rebrickable">Année</button></form>{% endif %}
-              {% if not set.set_image_url and has_api_key %}<form class="collection-control-image" action="{{ url_for('refresh_set_image', set_id=set.id) }}" method="post"><button class="button button-outline button-small" type="submit" title="Récupérer l'image depuis Rebrickable">Image</button></form>{% endif %}
-              {% if (set.theme_name == 'Thème non renseigné' or set.theme_name.startswith('Thème ')) and has_api_key %}<form class="collection-control-theme" action="{{ url_for('refresh_set_theme', set_id=set.id) }}" method="post"><button class="button button-outline button-small" type="submit" title="Récupérer le thème depuis Rebrickable">Thème</button></form>{% endif %}
-              <form class="collection-control-complete" action="{{ url_for('complete_set_parts', set_id=set.id) }}" method="post"><input type="hidden" name="return_to" value="sets"><button class="button button-outline button-small" type="submit">{{ '✓ Tout trouvé' if set.missing else '↻ Tout chercher' }}</button></form>
-              <form class="collection-control-follow" action="{{ url_for('update_set_gathering', set_id=set.id) }}" method="post"><input type="hidden" name="in_gathering" value="{{ 0 if set.in_gathering else 1 }}"><button class="button button-outline button-small" type="submit" title="{{ 'Arrêter de chercher les pièces' if set.in_gathering else 'Ajouter les pièces à la recherche' }}">{{ 'Pause' if set.in_gathering else 'Rechercher' }}</button></form>
-              <form class="collection-control-add" action="{{ url_for('duplicate_set', set_id=set.id) }}" method="post"><input type="hidden" name="return_to" value="sets"><button class="icon-button set-copy-button copy-add" type="submit" title="Ajouter un exemplaire" aria-label="Ajouter un exemplaire de {{ set.title }}">+</button></form>
-              <form class="collection-control-remove" action="{{ url_for('sell_set', set_id=set.id) }}" method="post" data-confirm data-confirm-title="Retirer cet exemplaire" data-confirm-message="Retirer cet exemplaire de Mes sets ? Ses pièces seront retirées de ton inventaire ; la notice reste si un autre exemplaire la garde."><button class="icon-button set-copy-button copy-remove" type="submit" title="Retirer cet exemplaire vendu" aria-label="Retirer {{ set.title }} de Mes sets"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h16M10 11v6m4-6v6M5 7l1 14h12l1-14M9 7V4h6v3"/></svg></button></form>
-            </div>
-          </summary>
-          <div class="collection-set-content">
-            {% if set.parts %}
-              {% for color in set.parts|groupby('color_key') %}
-              {% set color_hex = color.list[0].color_name|lego_color_hex %}
-              <details class="collection-color-group" open>
-                <summary class="collection-color-header"{% if color_hex %} style="--brick: {{ color_hex }}"{% endif %}>
-                  <span class="color-swatch {{ 'swatch-' ~ color.list[0].color_label|lower|replace(' ', '-') }}" aria-hidden="true"></span>
-                  <strong>{{ color.list[0].color_label or 'Couleur inconnue' }}</strong>
-                  <span>{{ color.list|length }} référence{{ 's' if color.list|length != 1 else '' }}</span>
-                  <span class="collection-color-chevron" aria-hidden="true"></span>
-                </summary>
-                <div class="set-part-list">
-                {% for part in color.list %}
-                  <article class="collection-part-card {{ 'part-done' if part.missing_quantity == 0 else '' }}">
-                    {% if part.image_url %}<img class="collection-part-image" src="{{ part.image_url|local_image_url }}" alt="{{ part.part_name }}" loading="lazy">{% else %}<div class="collection-part-image part-placeholder">▦</div>{% endif %}
-                    <div class="collection-part-copy"><strong title="{{ part.part_name }}">{{ part.part_name }}</strong><span title="Réf. {{ part.part_num }} · {{ part.color_label }}">Réf. {{ part.part_num }} · {{ part.color_label }}</span></div>
-                    <form class="set-status-form collection-part-controls {{ 'is-complete' if part.missing_quantity == 0 else '' }}" action="{{ url_for('update_missing', part_id=part.part_id) }}" method="post" data-set-id="{{ set.id }}" data-quantity="{{ part.quantity }}">
-                      <input type="hidden" name="return_to" value="sets">
-                      <span class="collection-part-count" aria-label="{{ part.missing_quantity }} pièce{{ 's' if part.missing_quantity != 1 else '' }} manquante{{ 's' if part.missing_quantity != 1 else '' }} sur {{ part.quantity }}"><span class="set-missing-count">{{ part.missing_quantity }}</span><span class="part-total">/{{ part.quantity }}</span></span>
-                      <span class="collection-part-buttons">
-                        <button class="set-complete-part" type="submit" name="mark_complete" value="1" title="Tout trouvé" aria-label="Marquer toutes les pièces de {{ part.part_name }} comme trouvées" {{ 'disabled' if part.missing_quantity == 0 else '' }}>
-                          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m5 12 4 4L19 6"/></svg>
-                        </button>
-                        <button class="set-step-button" type="submit" name="change" value="-1" aria-label="Marquer une pièce trouvée de {{ part.part_name }}" title="Une pièce trouvée" {{ 'disabled' if part.missing_quantity == 0 else '' }}>−</button>
-                        <button class="set-step-button" type="submit" name="change" value="1" aria-label="Marquer une pièce manquante de {{ part.part_name }}" title="Une pièce manquante" {{ 'disabled' if part.missing_quantity == part.quantity else '' }}>+</button>
-                      </span>
-                    </form>
-                    {% if part.item_type == 'minifig' %}{{ minifig_ui.render(part.part_num, minifig_parts) }}{% endif %}
-                  </article>
-                {% endfor %}
+              {% if build_primary %}<a class="button button-outline button-small collection-control-build is-primary" href="{{ url_for('set_instructions', set_id=set.id, construire=1) }}" data-build-instructions>Construire</a>{% endif %}
+              {% if search_primary %}<a class="button button-outline button-small collection-control-search-view is-primary" href="{{ url_for('pieces_page') }}">Voir les pièces</a>{% endif %}
+              {% if follow_primary %}<form class="collection-control-follow is-primary" action="{{ url_for('update_set_gathering', set_id=set.id) }}" method="post"><input type="hidden" name="in_gathering" value="1"><button class="button button-outline button-small" type="submit" title="{{ follow_title }}">Rechercher</button></form>{% endif %}
+              <a class="button button-outline button-small button-icon rebrickable-link collection-icon-action" href="https://rebrickable.com/sets/{{ set.set_num }}/" target="_blank" rel="noopener noreferrer" title="Voir la fiche du set {{ set.set_num }} sur Rebrickable" aria-label="Voir la fiche du set {{ set.set_num }} sur Rebrickable">↗</a>
+              {% if has_api_key %}<form class="collection-control-refresh collection-icon-action" action="{{ url_for('refresh_set_inventory', set_id=set.id) }}" method="post"><input type="hidden" name="return_to" value="sets"><button class="button button-outline button-small button-icon" type="submit" title="Réimporter l'inventaire du set depuis Rebrickable" aria-label="Actualiser l'inventaire de {{ set.title }}"><span class="button-glyph" aria-hidden="true">↻</span></button></form>{% endif %}
+              <div class="set-controls-tail">
+                <form class="collection-control-add" action="{{ url_for('duplicate_set', set_id=set.id) }}" method="post"><input type="hidden" name="return_to" value="sets"><button class="icon-button set-copy-button copy-add" type="submit" title="Ajouter un exemplaire" aria-label="Ajouter un exemplaire de {{ set.title }}"><span class="button-glyph" aria-hidden="true">+</span></button></form>
+                <form class="collection-control-remove collection-icon-action" action="{{ url_for('sell_set', set_id=set.id) }}" method="post" data-confirm data-confirm-title="Retirer cet exemplaire" data-confirm-message="Retirer cet exemplaire de Mes sets ? Ses pièces seront retirées de ton inventaire ; la notice reste si un autre exemplaire la garde."><button class="icon-button set-copy-button copy-remove" type="submit" title="Retirer cet exemplaire vendu" aria-label="Retirer {{ set.title }} de Mes sets"><span class="button-glyph" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M4 7h16M10 11v6m4-6v6M5 7l1 14h12l1-14M9 7V4h6v3"/></svg></span></button></form>
+                <div class="set-menu">
+                  <button class="button button-outline button-small button-icon set-menu-toggle" type="button" data-set-menu-toggle aria-expanded="false" aria-controls="set-menu-{{ set.id }}" title="Plus d'actions" aria-label="Plus d'actions pour {{ set.title }}">⋯</button>
+                  <div class="set-menu-panel" id="set-menu-{{ set.id }}" data-set-menu hidden>
+                    <p class="set-menu-heading">Recherche des pièces</p>
+                    {% if set.in_gathering and not search_primary %}<a class="set-menu-item" href="{{ url_for('pieces_page') }}"><span class="set-menu-icon" aria-hidden="true">▦</span>Voir les pièces à réunir</a>{% endif %}
+                    {% if not follow_primary %}<form class="collection-control-follow set-menu-form" action="{{ url_for('update_set_gathering', set_id=set.id) }}" method="post"><input type="hidden" name="in_gathering" value="{{ 0 if set.in_gathering else 1 }}"><button class="set-menu-item" type="submit" title="{{ follow_title }}"><span class="set-menu-icon" aria-hidden="true">{{ 'Ⅱ' if set.in_gathering else '⌕' }}</span>{{ follow_label }}</button></form>{% endif %}
+                    <form class="collection-control-complete set-menu-form" action="{{ url_for('complete_set_parts', set_id=set.id) }}" method="post"><input type="hidden" name="return_to" value="sets"><button class="set-menu-item" type="submit" {{ 'disabled' if not set.total }}><span class="set-menu-icon" aria-hidden="true">{{ '✓' if set.missing else '↻' }}</span>{{ 'Tout marquer comme trouvé' if set.missing else 'Tout remettre à chercher' }}</button></form>
+                    <p class="set-menu-heading">Le set</p>
+                    {% if not build_primary %}<a class="set-menu-item collection-control-build" href="{{ url_for('set_instructions', set_id=set.id, construire=1) }}" data-build-instructions><span class="set-menu-icon" aria-hidden="true">▤</span>Construire avec la notice</a>{% endif %}
+                    {% if not set.year and has_api_key %}<form class="collection-control-year set-menu-form" action="{{ url_for('refresh_set_info', set_id=set.id) }}" method="post"><button class="set-menu-item" type="submit"><span class="set-menu-icon" aria-hidden="true">↻</span>Récupérer l'année</button></form>{% endif %}
+                    {% if not set.set_image_url and has_api_key %}<form class="collection-control-image set-menu-form" action="{{ url_for('refresh_set_image', set_id=set.id) }}" method="post"><button class="set-menu-item" type="submit"><span class="set-menu-icon" aria-hidden="true">↻</span>Récupérer l'image</button></form>{% endif %}
+                    {% if (set.theme_name == 'Thème non renseigné' or set.theme_name.startswith('Thème ')) and has_api_key %}<form class="collection-control-theme set-menu-form" action="{{ url_for('refresh_set_theme', set_id=set.id) }}" method="post"><button class="set-menu-item" type="submit"><span class="set-menu-icon" aria-hidden="true">↻</span>Récupérer le thème</button></form>{% endif %}
+                    {% if set.in_gathering %}<form class="set-menu-form" action="{{ url_for('uncollect_set', set_id=set.id) }}" method="post" data-confirm data-confirm-title="Retirer de Mes sets" data-confirm-message="Retirer ce set de Mes sets ? Il reste dans « Pièces à réunir » avec ses pièces."><button class="set-menu-item is-danger" type="submit"><span class="set-menu-icon" aria-hidden="true">⇤</span>Retirer de Mes sets, garder la recherche</button></form>{% endif %}
+                  </div>
                 </div>
-              </details>
-              {% endfor %}
-            {% else %}<div class="empty-parts"><span>🧩</span><div><strong>Pas encore de pièces enregistrées</strong><small>Ajoute les pièces manuellement pour les retrouver dans la liste commune.</small></div></div>{% endif %}
-            {% with return_to='sets' %}{% include '_manual_add.html' %}{% endwith %}
+              </div>
+            </div>
+            <span class="collection-set-chevron" aria-hidden="true"></span>
+          </summary>
+          <div class="collection-set-content" data-set-parts data-set-parts-url="{{ url_for('set_parts_fragment', set_id=set.id) }}">
+            <div class="empty-parts">Chargement des pièces…</div>
           </div>
         </details>
           {% endfor %}

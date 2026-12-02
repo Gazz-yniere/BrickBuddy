@@ -5,6 +5,13 @@
 
 /* Barre de filtres en haut d'une page */
 .toolbar-card { margin-bottom: 21px; padding: 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+/* Le bandeau « Filtres » est cliquable sur toute sa hauteur (cible tactile) */
+.toolbar-card.filters-panel { padding: 0 11px; }
+.toolbar-card.filters-panel[open] { padding-bottom: 11px; }
+.filters-panel > summary { display: flex; min-height: 40px; align-items: center; gap: 8px; color: var(--muted-strong); font-size: 12px; font-weight: 700; cursor: pointer; list-style: none; }
+.filters-panel > summary::-webkit-details-marker { display: none; }
+.filters-panel > summary .collection-set-chevron { margin-left: auto; }
+.filters-panel[open] > summary { margin-bottom: 4px; }
 .filter-form { display: flex; align-items: end; gap: 9px; }
 .search-box { position: relative; display: flex; min-width: 180px; flex: 1; align-items: center; }
 .search-box > span { position: absolute; left: 12px; z-index: 1; color: var(--muted); font-size: 20px; transform: rotate(-20deg); }
@@ -26,7 +33,7 @@
 .results-heading h2 { display: flex; align-items: center; gap: 9px; margin: 0; font: 600 15px var(--font-display); }
 .results-heading h2 span { padding: 4px 7px; border-radius: 5px; color: var(--accent-ink); background: var(--accent-bg); font: 600 12px var(--font-body); }
 .results-heading > span { color: var(--muted); font-size: 12px; }
-.section-heading { display: flex; align-items: end; justify-content: space-between; margin-bottom: 13px; }
+.section-heading { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 8px 16px; margin-bottom: 13px; }
 .section-heading h2 { margin: 6px 0 0; font: 600 18px var(--font-display); }
 .heading-count { display: inline-grid; min-width: 20px; height: 20px; place-items: center; margin-left: 5px; padding: 0 5px; border-radius: 5px; color: var(--accent-ink); background: var(--accent-bg); font: 600 12px var(--font-body); }
 
@@ -45,7 +52,7 @@
 
 /* Carte de pièce : même forme sur « Pièces à réunir », « Manquantes », « Inventaire » */
 .piece-card, .inventory-part-card { display: flex; width: 100%; min-width: 0; flex-direction: column; align-items: center; padding: 4px; border: 1px solid var(--tile-line); border-radius: 8px; background: var(--tile); }
-.piece-card-heading { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px; margin-top: 5px; }
+.piece-card-heading { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 6px; margin-top: 4px; }
 .piece-card-heading > strong { color: var(--ink); font: 700 14px var(--font-display); }
 
 /* En-tête teinté d'un groupe de couleur (la teinte vient de --brick) */
@@ -99,7 +106,7 @@ details[open] > summary .color-group-chevron, details[open] > summary .minifig-p
 
 /* Image d'un set, agrandie au survol sans sortir de sa carte */
 .collection-set-image { display: grid; width: 58px; height: 48px; flex: 0 0 58px; place-items: center; object-fit: contain; border: 1px solid var(--image-line); border-radius: 8px; background: var(--image-bg); transform-origin: center; transition: transform .18s ease, box-shadow .18s ease; }
-.collection-set-image:hover, .collection-set-image:focus-visible { z-index: 10; transform: scale(4); box-shadow: 0 6px 16px var(--shadow-image); }
+.collection-set-image:hover, .collection-set-image:focus-visible { z-index: 10; transform: scale(1.8); box-shadow: 0 6px 16px var(--shadow-image); }
 .collection-set-image-placeholder { color: var(--purple); background: linear-gradient(140deg, var(--placeholder-from), var(--placeholder-to)); font-size: 23px; }
 
 /* Carte d'une figurine : l'image reste dans sa carte, quelle que soit la vignette */
@@ -108,7 +115,8 @@ details[open] > summary .color-group-chevron, details[open] > summary .minifig-p
 .minifig-parts-summary::-webkit-details-marker { display: none; }
 .minifig-parts-summary:hover, .minifig-parts-summary:focus-visible { color: var(--accent-ink); outline: none; }
 .minifig-parts-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.minifig-parts-count { flex: 0 0 auto; color: var(--muted); font-size: 12px; }
+.minifig-parts-count { display: inline-grid; min-width: 20px; height: 18px; flex: 0 0 auto; place-items: center; padding: 0 6px; border-radius: 999px; color: var(--muted-strong); background: var(--control-bg); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.minifig-parts[open] .minifig-parts-count { color: var(--accent-ink); background: var(--accent-bg); }
 .minifig-parts-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 156px), 1fr)); gap: 8px; margin: 0; padding: 8px 0 0; list-style: none; }
 .minifig-part { display: flex; min-width: 0; flex-direction: column; align-items: center; gap: 5px; padding: 4px; border: 1px solid var(--tile-line); border-radius: 8px; background: var(--tile); }
 /* L'image d'une figurine est plafonnée : la vignette ne déborde jamais de la carte */
@@ -117,20 +125,28 @@ details[open] > summary .color-group-chevron, details[open] > summary .minifig-p
 .minifig-part-meta { position: absolute; z-index: 11; top: 0; right: 0; left: 0; display: flex; align-items: center; gap: 4px; min-width: 0; padding: 4px 5px; border-radius: 6px 6px 0 0; color: var(--ink); background: var(--label-bg); font-size: 11px; line-height: 1.2; }
 .minifig-part-color { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .minifig-part-meta .color-swatch { width: 10px; height: 10px; flex: 0 0 10px; border-width: 1px; }
-.minifig-part-missing-total { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; gap: 4px; }
+.minifig-part-missing-total { display: flex; flex-wrap: nowrap; align-items: baseline; justify-content: flex-end; gap: 4px; margin-left: auto; white-space: nowrap; }
+/* Une longue référence passe seule sur sa ligne ; le reste à trouver reste
+   groupé à droite, sans jamais sortir de la vignette. */
+.minifig-part .piece-card-heading { flex-wrap: wrap; gap: 2px 6px; }
+.minifig-part .piece-card-heading > strong { min-width: 0; overflow-wrap: anywhere; }
 .minifig-part-missing-total strong { font: 700 20px/1 var(--font-display); }
 .minifig-part-missing-total span { color: var(--muted); font-size: 12px; }
 .minifig-part-quantity { color: var(--muted); font-size: 12px; }
 .minifig-part-status-form { display: flex; width: 100%; align-items: center; justify-content: flex-end; gap: 3px; margin-top: auto; padding-top: 5px; border-top: 1px solid var(--line); }
 .minifig-part-status-form .set-missing-count { margin-right: auto; font-size: 15px; }
-/* Dans une vignette de figurine, les boutons ronds se réduisent à 34 px */
-.minifig-part-status-form .set-step-button, .minifig-part-status-form .set-complete-part { width: 34px; height: 34px; }
+/* Dans une vignette de figurine, les boutons ronds prennent la taille commune */
+.minifig-part-status-form .set-step-button, .minifig-part-status-form .set-complete-part { width: var(--step-size); height: var(--step-size); }
+.minifig-part-status-form .set-step-button { font-size: calc(var(--step-size) * .62); }
+.minifig-part-status-form .set-complete-part svg { width: calc(var(--step-size) * .55); height: calc(var(--step-size) * .55); }
 
 /* Ligne de référence d'un set : présente sur « Pièces à réunir », « Mes sets », l'inventaire */
 .set-status-form { display: flex; width: 100%; min-width: 0; align-items: center; gap: 5px; padding: 0; border: 0; background: transparent; }
 .set-tag { display: flex; min-width: 0; flex: 1; flex-direction: column; align-items: flex-start; gap: 1px; overflow: hidden; color: var(--ink); font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .set-tag small { max-width: 100%; overflow: hidden; color: var(--muted); font-size: 12px; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
 .set-tag .set-meta { color: var(--muted); }
+/* Référence du set : son étiquette de couleur, puis son nom dessous */
+.set-tag-num { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .set-missing-count { min-width: 22px; color: var(--missing-color); text-align: center; font: 700 19px var(--font-display); }
 .set-status-form.is-complete .set-tag,
 .set-status-form.is-complete .set-tag small,
@@ -150,7 +166,7 @@ details[open] > summary .color-group-chevron, details[open] > summary .minifig-p
 .set-progress strong { font: 700 13px var(--font-display); }
 .set-progress span { color: var(--muted); font-size: 11px; }
 /* Pastille « notice disponible », visible sans déplier la carte */
-.set-instructions { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border: 1px solid var(--found-line); border-radius: 999px; color: var(--found-color); background: var(--found-bg); font-size: 11px; font-weight: 700; white-space: nowrap; }
+.set-instructions { display: inline-flex; width: 116px; flex: 0 0 116px; align-items: center; justify-content: center; gap: 5px; padding: 4px 9px; border: 1px solid var(--chart-teal); border-radius: 999px; color: var(--chart-teal); background: color-mix(in srgb, var(--chart-teal) 12%, var(--panel)); font-size: 11px; font-weight: 700; white-space: nowrap; }
 .set-instructions.is-empty { border-color: var(--tile-line); color: var(--muted); background: var(--panel); }
 
 /* Boutons d'action réduits à leur icône */
@@ -189,15 +205,17 @@ details[open] > summary .color-group-chevron, details[open] > summary .minifig-p
 .stock-enough > span { color: var(--found-color); }
 .stock-partial > span { color: var(--accent-ink); }
 
-/* Carte d'appel « ajouter un set » en haut d'une page */
-.add-set-card { display: flex; align-items: center; gap: 12px; margin: 0 0 31px; padding: 15px; border: 1px solid var(--line); border-radius: 11px; background: linear-gradient(140deg, var(--panel-raised), var(--panel)); }
+/* Carte d'appel « ajouter un set » en haut d'une page. Le texte garde une
+   largeur lisible : faute de place, le formulaire passe dessous. */
+.add-set-card { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 0 0 31px; padding: 15px; border: 1px solid var(--line); border-radius: 11px; background: linear-gradient(140deg, var(--panel-raised), var(--panel)); }
 .add-set-icon { display: grid; width: 38px; height: 38px; flex: 0 0 38px; place-items: center; border-radius: 10px; color: var(--accent-ink); background: var(--accent-deep); font-size: 22px; }
-.add-set-copy { flex: 1; }
+.add-set-copy { flex: 1 1 240px; min-width: 0; }
 .add-set-copy h2 { margin: 0 0 4px; font: 600 13px var(--font-display); }
 .add-set-copy p { margin: 0; color: var(--muted); font-size: 12px; }
-.add-form { display: flex; flex-wrap: wrap; gap: 7px; }
-/* Largeur seulement : le champ garde le fond et la bordure de base.css */
-.add-form input { width: 195px; flex: 1 1 160px; }
+.add-form { display: flex; flex: 1 1 340px; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 7px; }
+/* Champs et boutons compacts, de la même hauteur que les pastilles des cartes. */
+.add-form input { width: 195px; max-width: 280px; height: 30px; min-height: 30px; flex: 1 1 160px; }
+.add-form .button { height: 30px; min-height: 30px; padding: 0 11px; }
 
 /* Popin de confirmation */
 .confirm-dialog { width: min(420px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--dialog-line); border-radius: 14px; color: var(--ink); background: var(--dialog-bg); box-shadow: 0 22px 70px var(--shadow-veil); }
@@ -219,3 +237,30 @@ details[open] > summary .color-group-chevron, details[open] > summary .minifig-p
 .empty-parts div { display: grid; gap: 4px; }
 .empty-parts strong { color: var(--ink); font-size: 12px; }
 .empty-parts small { color: var(--muted); font-size: 12px; }
+
+/* Jauge de la relève des prix (page « Paramètres ») : la teinte vient des tokens. */
+.price-gauge { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; }
+.price-gauge[hidden] { display: none; }
+.price-gauge progress { appearance: none; -webkit-appearance: none; flex: 1 1 auto; min-width: 0; height: 8px; border: 0; border-radius: 999px; background: var(--panel-deep); overflow: hidden; }
+.price-gauge progress::-webkit-progress-bar { background: var(--panel-deep); border-radius: 999px; }
+.price-gauge progress::-webkit-progress-value { background: var(--accent-ink); border-radius: 999px; }
+.price-gauge progress::-moz-progress-bar { background: var(--accent-ink); border-radius: 999px; }
+.price-gauge progress:indeterminate { background: linear-gradient(90deg, var(--panel-deep) 0%, var(--accent-ink) 50%, var(--panel-deep) 100%); background-size: 200% 100%; animation: price-scan 1.2s linear infinite; }
+.price-gauge progress:indeterminate::-webkit-progress-bar { background: transparent; }
+.price-gauge-label { color: var(--muted-strong); font-size: 12px; white-space: nowrap; }
+@keyframes price-scan { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
+.minifig-part-price { color: var(--price-ink); font-size: 11px; font-weight: 600; }
+
+/* Carrousel des photos officielles d'un set (bande de vignettes + flèches). */
+.set-gallery { display: flex; align-items: center; gap: 8px; margin: 10px; }
+.set-gallery-track { display: flex; flex: 1 1 auto; gap: 8px; overflow-x: auto; scroll-behavior: smooth; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.set-gallery-track::-webkit-scrollbar { display: none; }
+.set-gallery-thumb { padding: 0; border: 0; border-radius: 8px; background: none; cursor: zoom-in; }
+.set-gallery-image { display: block; height: 270px; flex: 0 0 200px; scroll-snap-align: start; object-fit: contain; border: 1px solid var(--image-line); border-radius: 8px; background: var(--image-bg); }
+.set-gallery-dialog { width: min(900px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--dialog-line); border-radius: 14px; color: var(--ink); background: var(--dialog-bg); }
+.set-gallery-dialog::backdrop { background: var(--shadow-text); backdrop-filter: blur(3px); }
+.gallery-dialog-content { position: relative; display: flex; align-items: center; justify-content: center; gap: 14px; padding: 20px; }
+.gallery-dialog-image { max-width: min(760px, 78vw); max-height: 82vh; object-fit: contain; border-radius: 10px; }
+.gallery-dialog-close { position: absolute; top: 8px; right: 10px; width: 30px; height: 30px; border: 0; border-radius: 999px; color: var(--muted-strong); background: none; font-size: 20px; line-height: 1; cursor: pointer; }
+.gallery-dialog-close:hover { color: var(--purple); }

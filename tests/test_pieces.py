@@ -4,11 +4,31 @@ Chaque test pilote l'app par son client de test, sur une base temporaire.
 """
 
 import re
+from unittest.mock import patch
 from brickbuddy import colors
 import app as legolist
 from testbase import SuiteTests
 
 class PiecesTests(SuiteTests):
+    def test_icon_buttons_replace_their_glyph_with_the_spinner_while_loading(self):
+        self.add_set_and_part()
+        page = self.client.get("/pieces").get_data(as_text=True)
+        # La couche commune ajoute une roue au bouton : le glyphe doit être un
+        # enfant distinct, sinon la roue et l'icône s'affichent l'une sur l'autre.
+        self.assertIn(
+            'class="icon-button set-list-remove" type="submit" title="Retirer ce set et ses pièces" '
+            'aria-label="Retirer Set 10312-1 de la liste à réunir">'
+            '<span class="button-glyph" aria-hidden="true">×</span></button>',
+            page,
+        )
+        self.assertIn('><span class="button-glyph" aria-hidden="true">+</span></button>', page)
+        self.assertIn('<span class="button-glyph" aria-hidden="true"><svg viewBox=', page)
+        with patch.dict("os.environ", {"REBRICKABLE_API_KEY": "test-key"}):
+            page = self.client.get("/pieces").get_data(as_text=True)
+        self.assertIn('><span class="button-glyph" aria-hidden="true">↻</span></button>', page)
+        css = self.client.get("/static/css/base.css").get_data(as_text=True)
+        self.assertIn(".is-loading > .button-glyph { display: none; }", css)
+
     def test_set_and_parts_are_rendered_and_missing_quantity_can_be_updated(self):
         set_id = self.add_set_and_part()
         page = self.client.get("/pieces")
@@ -45,10 +65,12 @@ class PiecesTests(SuiteTests):
         self.assertIn(b"Mes sets", gathering_page.data)
 
         self.client.post(f"/sets/{set_id}/collect")
-        collection_page = self.client.get("/sets")
-        self.assertIn("Ajouter des pièces manuellement".encode(), collection_page.data)
+        collection_page = self.client.get("/sets").get_data(as_text=True)
+        self.assertIn(f'data-set-parts-url="/sets/{set_id}/pieces"', collection_page)
+        fragment = self.client.get(f"/sets/{set_id}/pieces").get_data(as_text=True)
+        self.assertIn("Ajouter des pièces manuellement", fragment)
         self.assertIn(
-            f'action="/sets/{set_id}/parts"'.encode(), collection_page.data
+            f'action="/sets/{set_id}/parts"'.encode(), fragment.encode()
         )
 
     def test_collection_part_keeps_full_name_and_color_for_compact_display(self):
@@ -60,7 +82,7 @@ class PiecesTests(SuiteTests):
             )
         self.client.post(f"/sets/{set_id}/collect")
 
-        page = self.client.get("/sets").get_data(as_text=True)
+        page = self.client.get(f"/sets/{set_id}/pieces").get_data(as_text=True)
         self.assertIn('title="A very long brick name &lt;special&gt;"', page)
         self.assertIn('title="Réf. 3001 · A very long color"', page)
         self.assertIn('aria-label="3 pièces manquantes sur 3"', page)
@@ -91,7 +113,7 @@ class PiecesTests(SuiteTests):
             self.assertEqual(response.status_code, 302)
         self.client.post(f"/sets/{set_id}/collect")
 
-        page = self.client.get("/sets").get_data(as_text=True)
+        page = self.client.get(f"/sets/{set_id}/pieces").get_data(as_text=True)
         groups = page.split('<details class="collection-color-group" open>')[1:]
         self.assertEqual(len(groups), 2)
         self.assertIn("<strong>Blue</strong>", groups[0])
@@ -125,7 +147,8 @@ class PiecesTests(SuiteTests):
 
         missing_page = self.client.get("/manquantes").get_data(as_text=True)
         self.assertEqual(titles(missing_page), ["Blue", "Red"])
-        self.assertIn("Réf. 3001 · Red", self.client.get("/sets").get_data(as_text=True))
+        collected_fragment = self.client.get(f"/sets/{collected_id}/pieces").get_data(as_text=True)
+        self.assertIn("Réf. 3001 · Red", collected_fragment)
 
         # Le filtre et la recherche acceptent n'importe quelle graphie de la même couleur.
         for spelling in ("Rouge", "Red", "rouge"):

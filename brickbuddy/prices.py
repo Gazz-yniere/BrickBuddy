@@ -30,6 +30,18 @@ PRICE_REFRESH_LOG_EVERY = 25
 
 
 
+# Une course abandonne après ce nombre d'échecs consécutifs (réseau coupé, clé
+# refusée) : une référence fautive ne doit pas condamner les suivantes.
+PRICE_FAILURE_LIMIT = 5
+
+
+
+# La jauge reste affichée quelques secondes après une course courte : sinon le
+# bouton semble ne rien faire quand il n'y a qu'une ou deux pièces à relever.
+PRICE_GAUGE_GRACE_SECONDS = 8
+
+
+
 DEFAULT_GBP_EUR_RATE = config.DEFAULT_GBP_EUR_RATE
 
 
@@ -82,7 +94,7 @@ def remember_brickowl_boids(connection, parts):
         (part["part_num"], int(part.get("color_id") or 0), part.get("brickowl_boid") or "")
         for part in parts
         if part.get("item_type") != "minifig"
-        and int(part.get("color_id") or 0) != MINIFIG_COLOR_ID
+        and not str(part.get("part_num") or "").startswith("fig-")
     ]
     if not rows:
         return
@@ -90,7 +102,8 @@ def remember_brickowl_boids(connection, parts):
         """
         INSERT INTO part_boids (part_num, color_id, boid)
         VALUES (?, ?, ?)
-        ON CONFLICT(part_num, color_id) DO UPDATE SET boid = excluded.boid
+        ON CONFLICT(part_num, color_id) DO UPDATE SET
+            boid = CASE WHEN excluded.boid != '' THEN excluded.boid ELSE part_boids.boid END
         """,
         rows,
     )
@@ -101,14 +114,18 @@ def sets_needing_boids(connection):
     """Sets dont l'inventaire n'a pas encore livré ses références BrickOwl."""
     return connection.execute(
         """
-        SELECT DISTINCT s.set_num
+        SELECT DISTINCT s.id AS set_id, s.set_num
         FROM sets s
-        JOIN set_parts p ON p.set_id = s.id
+        JOIN (
+            SELECT set_id, part_num, color_id FROM set_parts
+            WHERE item_type != 'minifig' AND part_num NOT LIKE 'fig-%'
+            UNION
+            SELECT set_id, part_num, color_id FROM minifig_parts
+            WHERE part_num NOT LIKE 'fig-%'
+        ) p ON p.set_id = s.id
         LEFT JOIN part_boids b
             ON b.part_num = p.part_num AND b.color_id = p.color_id
-        WHERE p.item_type != 'minifig'
-              AND p.color_id != 0
-              AND b.part_num IS NULL
+        WHERE b.part_num IS NULL
               AND (s.in_collection = 1 OR s.in_gathering = 1)
         ORDER BY s.set_num
         """
@@ -123,12 +140,21 @@ def refresh_known_boids(connection):
     Une page d'inventaire par set suffit pour ses mille premières pièces : aucune
     référence n'est demandée une par une. Une page ratée laisse les autres sets
     continuer et prévient l'hébergeur.
+
+    Les écritures sont groupées **après** les appels réseau : chaque requête ouvre
+    sa propre connexion pour son portique et prend le verrou d'écriture. Écrire
+    entre deux sets garderait ce verrou pendant la requête suivante et la relève
+    mourrait sur « database is locked ».
     """
+    if not config.external_requests_enabled():
+        return 0
     targets = sets_needing_boids(connection)
     if not targets:
         return 0
     app.logger.info("Rebrickable : %d set(s) sans références BrickOwl connues.", len(targets))
     resolved = 0
+    found = []
+    without_reference = []
     for row in targets:
         set_num = row["set_num"]
         try:
@@ -138,34 +164,26 @@ def refresh_known_boids(connection):
                 "Rebrickable : références BrickOwl du set %s indisponibles.", set_num
             )
             continue
-        if boids:
-            connection.executemany(
-                """
-                INSERT INTO part_boids (part_num, color_id, boid)
-                VALUES (?, ?, ?)
-                ON CONFLICT(part_num, color_id) DO UPDATE SET boid = excluded.boid
-                """,
-                [(part_num, color_id, boid) for (part_num, color_id), boid in boids.items()],
-            )
+        found.extend(
+            (part_num, color_id, boid) for (part_num, color_id), boid in boids.items()
+        )
         # Les pièces de ce set sans référence publiée sont notées « connue sans prix »,
         # et ne repasseront plus par Rebrickable lors des prochaines relèves. Un
         # inventaire qui ne répond pas (aucune pièce lue) ne reçoit aucun marqueur.
         if rows:
             unknown = connection.execute(
                 """
-                SELECT p.part_num, p.color_id
-                FROM set_parts p JOIN sets s ON s.id = p.set_id
-                WHERE s.set_num = ? AND p.item_type != 'minifig' AND p.color_id != 0
+                SELECT p.part_num, p.color_id FROM (
+                    SELECT part_num, color_id, item_type FROM set_parts WHERE set_id = ?
+                    UNION ALL
+                    SELECT part_num, color_id, 'part' AS item_type FROM minifig_parts WHERE set_id = ?
+                ) p
+                WHERE p.item_type != 'minifig' AND p.part_num NOT LIKE 'fig-%'
                 """,
-                (set_num,),
+                (row["set_id"], row["set_id"]),
             ).fetchall()
-            connection.executemany(
-                """
-                INSERT INTO part_boids (part_num, color_id, boid)
-                VALUES (?, ?, '')
-                ON CONFLICT(part_num, color_id) DO NOTHING
-                """,
-                [(part["part_num"], int(part["color_id"] or 0)) for part in unknown],
+            without_reference.extend(
+                (part["part_num"], int(part["color_id"] or 0)) for part in unknown
             )
         resolved += len(boids)
         app.logger.info(
@@ -173,18 +191,94 @@ def refresh_known_boids(connection):
             len(boids),
             set_num,
         )
+    if found:
+        connection.executemany(
+            """
+            INSERT INTO part_boids (part_num, color_id, boid)
+            VALUES (?, ?, ?)
+            ON CONFLICT(part_num, color_id) DO UPDATE SET boid = excluded.boid
+            """,
+            found,
+        )
+    if without_reference:
+        connection.executemany(
+            """
+            INSERT INTO part_boids (part_num, color_id, boid)
+            VALUES (?, ?, '')
+            ON CONFLICT(part_num, color_id) DO NOTHING
+            """,
+            without_reference,
+        )
     connection.commit()
     return resolved
 
 
 
+def priced_references(connection):
+    """Nombre de références possédées qui ont effectivement un prix en base."""
+    return connection.execute(
+        """
+        SELECT COUNT(*) AS n FROM (
+            SELECT wanted.part_num, wanted.color_id
+            FROM (
+                SELECT part_num, color_id FROM stock_parts
+                WHERE item_type != 'minifig' AND part_num NOT LIKE 'fig-%'
+                UNION
+                SELECT sp.part_num, sp.color_id
+                FROM set_parts sp JOIN sets s ON s.id = sp.set_id
+                WHERE (s.in_collection = 1 OR s.in_gathering = 1)
+                      AND sp.item_type != 'minifig' AND sp.part_num NOT LIKE 'fig-%'
+                UNION
+                SELECT mp.part_num, mp.color_id
+                FROM minifig_parts mp JOIN sets s ON s.id = mp.set_id
+                WHERE (s.in_collection = 1 OR s.in_gathering = 1)
+                      AND mp.part_num NOT LIKE 'fig-%'
+            ) AS wanted
+            JOIN part_prices p
+                ON p.part_num = wanted.part_num AND p.color_id = wanted.color_id
+            WHERE p.price_gbp > 0
+        )
+        """
+    ).fetchone()["n"]
+
+
+
+def priceable_references(connection):
+    """Nombre de références possédées qui peuvent réellement avoir un prix.
+
+    Les figurines et les `fig-*` n'en ont pas : les compter dans le dénominateur
+    de « Paramètres » faisait croire que BrickOwl en oubliait des centaines.
+    """
+    return connection.execute(
+        """
+        SELECT COUNT(*) AS n FROM (
+            SELECT part_num, color_id FROM stock_parts
+            WHERE item_type != 'minifig' AND part_num NOT LIKE 'fig-%'
+            UNION
+            SELECT sp.part_num, sp.color_id
+            FROM set_parts sp JOIN sets s ON s.id = sp.set_id
+            WHERE (s.in_collection = 1 OR s.in_gathering = 1)
+                  AND sp.item_type != 'minifig' AND sp.part_num NOT LIKE 'fig-%'
+            UNION
+            SELECT mp.part_num, mp.color_id
+            FROM minifig_parts mp JOIN sets s ON s.id = mp.set_id
+            WHERE (s.in_collection = 1 OR s.in_gathering = 1)
+                  AND mp.part_num NOT LIKE 'fig-%'
+        )
+        """
+    ).fetchone()["n"]
+
+
+
 def price_targets(connection):
     """
-    Références possédées dont le prix est inconnu ou vieux de plus d'un jour.
+    Références possédées dont le prix est **absent ou vieux de plus de 24 h**.
 
-    Les références connues sans référence BrickOwl (« boid » vide) sont exclues :
-    elles ne peuvent pas être relevées, et les envoyer à BrickOwl ferait payer une
-    requête Rebrickable chacune.
+    Une course ne traite que cette file : ajouter un set n'entraîne pas une
+    nouvelle relève de tout l'inventaire, et un prix frais n'est jamais redemandé.
+    Les figurines (`item_type = 'minifig'`) et les références connues sans
+    référence BrickOwl (« boid » vide) sont exclues : elles n'ont pas de prix
+    direct chez BrickOwl.
     """
     cutoff = time.time() - PRICE_REFRESH_SECONDS
     rows = connection.execute(
@@ -192,10 +286,17 @@ def price_targets(connection):
         SELECT wanted.part_num, wanted.color_id, COALESCE(b.boid, p.boid, '') AS boid
         FROM (
             SELECT part_num, color_id FROM stock_parts
+            WHERE item_type != 'minifig' AND part_num NOT LIKE 'fig-%'
             UNION
             SELECT sp.part_num, sp.color_id
             FROM set_parts sp JOIN sets s ON s.id = sp.set_id
-            WHERE s.in_collection = 1 OR s.in_gathering = 1
+            WHERE (s.in_collection = 1 OR s.in_gathering = 1)
+              AND sp.item_type != 'minifig' AND sp.part_num NOT LIKE 'fig-%'
+            UNION
+            SELECT mp.part_num, mp.color_id
+            FROM minifig_parts mp JOIN sets s ON s.id = mp.set_id
+            WHERE (s.in_collection = 1 OR s.in_gathering = 1)
+                  AND mp.part_num NOT LIKE 'fig-%'
         ) AS wanted
         LEFT JOIN part_boids b
             ON b.part_num = wanted.part_num AND b.color_id = wanted.color_id
@@ -232,36 +333,112 @@ def record_part_price(part_num, color_id, boid, price):
 
 
 
-def refresh_part_prices(limit=None):
-    """Relève les prix de tout l'inventaire chez BrickOwl, une fois par jour au plus.
+def set_price_targets(parts, remember=False):
+    """Références d'un set vérifié dont le prix manque ou a plus de 24 h.
 
-    Toutes les références possédées sont relevées dans la même course ; la limite
-    ne sert qu'à raccourcir une course dans les tests.
+    Le BOID vient de l'inventaire Rebrickable déjà lu pour la vérification, ou
+    de `part_boids` pour les sets importés auparavant. Avec `remember`, on
+    enregistre d'abord ces références en base ; sans, la fonction ne fait que lire.
     """
+    cutoff = time.time() - PRICE_REFRESH_SECONDS
+    targets = []
+    seen = set()
     with db.database() as connection:
-        # Les pièces importées d'un set n'ont pas toutes leur référence BrickOwl en
-        # base : on la demande une fois par set, jamais une fois par pièce.
-        refresh_known_boids(connection)
-        targets = price_targets(connection)
-        if limit:
-            targets = targets[:limit]
+        if remember:
+            remember_brickowl_boids(connection, parts)
+        for part in parts:
+            if part.get("item_type") == "minifig":
+                continue
+            part_num = str(part.get("part_num") or "")
+            if not part_num or part_num.startswith("fig-"):
+                continue
+            key = (part_num, int(part.get("color_id") or 0))
+            if key in seen:
+                continue
+            seen.add(key)
+            boid = str(part.get("brickowl_boid") or "")
+            if not boid:
+                row = connection.execute(
+                    "SELECT boid FROM part_boids WHERE part_num = ? AND color_id = ?", key
+                ).fetchone()
+                boid = row["boid"] if row else ""
+            if not boid:
+                continue  # référence jamais publiée par Rebrickable : pas de prix
+            price = connection.execute(
+                "SELECT fetched_at FROM part_prices WHERE part_num = ? AND color_id = ?", key
+            ).fetchone()
+            if price and price["fetched_at"] >= cutoff:
+                continue
+            targets.append((key[0], key[1], boid))
+    return targets
+
+
+def refresh_set_prices(parts):
+    """Lance en arrière-plan la relève ciblée des prix d'un set vérifié."""
+    if not config.external_requests_enabled() or not prices_enabled():
+        return 0
+    targets = set_price_targets(parts, remember=True)
     if not targets:
-        mark_prices_refreshed()
+        return 0
+    threading.Thread(
+        target=refresh_part_prices,
+        kwargs={"targets": targets, "targeted": True},
+        daemon=True,
+    ).start()
+    return len(targets)
+
+
+def refresh_part_prices(limit=None, targets=None, targeted=False):
+    """Relève les prix de l'inventaire chez BrickOwl, uniquement ceux qui manquent
+    ou qui ont plus de 24 h, en une course sans plafond.
+
+    Une course `targeted` ne porte que sur les références d'un set vérifié : elle
+    ne touche ni à la date ni à la jauge de la relève générale de l'inventaire.
+    La limite ne sert qu'à raccourcir une course dans les tests.
+    """
+    if not config.external_requests_enabled():
+        return 0
+    if targets is None:
+        with db.database() as connection:
+            # Les pièces importées d'un set n'ont pas toutes leur référence BrickOwl en
+            # base : on la demande une fois par set, jamais une fois par pièce.
+            refresh_known_boids(connection)
+            targets = price_targets(connection)
+            if limit:
+                targets = targets[:limit]
+    if not targets:
+        if not targeted:
+            save_price_progress(0, 0)
+            mark_prices_refreshed()
         app.logger.info("BrickOwl : aucun prix à relever")
         return 0
     app.logger.info("BrickOwl : relève de %d références, commencée", len(targets))
+    if not targeted:
+        save_price_progress(0, len(targets))
     saved = 0
     unknown = 0
+    failures = 0
+    interrupted = False
     for index, (part_num, color_id, cached_boid) in enumerate(targets, start=1):
+        if not config.external_requests_enabled():
+            interrupted = True
+            break
+        # La jauge avance avant chaque référence : elle montre la pièce en cours.
+        if not targeted:
+            save_price_progress(index, len(targets))
         try:
             boid = cached_boid or brickowl.lookup_brickowl_boid(part_num, color_id)
         except (RuntimeError, ValueError) as error:
-            app.logger.warning("Relève des prix interrompue : %s", error)
-            break
+            failures = _price_failure(failures, error, index, len(targets))
+            if failures >= PRICE_FAILURE_LIMIT:
+                interrupted = True
+                break
+            continue
         if not boid:
             # Référence jamais publiée chez BrickOwl : rien à relever. La marqueur
             # « connue sans référence » la garde hors de la file, sans prix en base.
             unknown += 1
+            failures = 0
             with db.database() as connection:
                 connection.execute(
                     """
@@ -278,21 +455,45 @@ def refresh_part_prices(limit=None):
         except LookupError:
             record_part_price(part_num, color_id, boid, 0)
             unknown += 1
+            failures = 0
             continue
         except (RuntimeError, ValueError) as error:
-            app.logger.warning("Relève des prix interrompue : %s", error)
-            break
+            failures = _price_failure(failures, error, index, len(targets))
+            if failures >= PRICE_FAILURE_LIMIT:
+                interrupted = True
+                break
+            continue
         record_part_price(part_num, color_id, boid, price)
         saved += 1
+        failures = 0
         if index % PRICE_REFRESH_LOG_EVERY == 0:
             app.logger.info("BrickOwl : relève des prix %d/%d", index, len(targets))
-    mark_prices_refreshed()
+    if interrupted:
+        if not targeted:
+            with db.database() as connection:
+                connection.execute("UPDATE price_refresh_state SET running_since = 0 WHERE id = 1")
+    elif not targeted:
+        mark_prices_refreshed()
     app.logger.info(
-        "BrickOwl : relève terminée · %d prix relevés, %d références sans prix",
+        "BrickOwl : relève %s · %d prix relevés, %d références sans prix",
+        "interrompue" if interrupted else "terminée",
         saved,
         unknown,
     )
     return saved
+
+
+
+def _price_failure(failures, error, index, total):
+    """Compte un échec de référence sans abandonner la course dès le premier."""
+    app.logger.warning(
+        "BrickOwl : référence %d/%d ignorée (%s)%s",
+        index,
+        total,
+        error,
+        " ; la relève s'arrête" if failures + 1 >= PRICE_FAILURE_LIMIT else "",
+    )
+    return failures + 1
 
 
 
@@ -303,6 +504,43 @@ def mark_prices_refreshed():
             "UPDATE price_refresh_state SET last_refresh_date = ?, running_since = 0 WHERE id = 1",
             (time.strftime("%Y-%m-%d"),),
         )
+
+
+
+def save_price_progress(done, total):
+    """Enregistre l'avancement que lit la jauge de la page « Paramètres »."""
+    with db.database() as connection:
+        connection.execute(
+            "UPDATE price_refresh_state SET progress_done = ?, progress_total = ? WHERE id = 1",
+            (int(done), int(total)),
+        )
+
+
+
+def price_progress():
+    """Avancement de la relève : pièces traitées sur le total de la course."""
+    with db.database() as connection:
+        row = connection.execute(
+            """
+            SELECT running_since, finished_at, progress_done, progress_total
+            FROM price_refresh_state WHERE id = 1
+            """
+        ).fetchone()
+    if row is None:
+        return {"running": False, "done": 0, "total": 0}
+    now = time.time()
+    running_since = row["running_since"] or 0
+    finished_at = row["finished_at"] or 0
+    # Le verrou pendant la course, puis un court délai pour qu'une course rapide
+    # reste visible dans la jauge après le clic sur « Rafraîchir les prix ».
+    running = (bool(running_since) and now - running_since <= PRICE_REFRESH_LOCK_SECONDS) or (
+        bool(finished_at) and now - finished_at <= PRICE_GAUGE_GRACE_SECONDS
+    )
+    return {
+        "running": running,
+        "done": int(row["progress_done"] or 0),
+        "total": int(row["progress_total"] or 0),
+    }
 
 
 
@@ -323,12 +561,21 @@ def run_price_refresh(limit=None):
         app.logger.warning("Relève des prix interrompue : %s", error)
     finally:
         with db.database() as connection:
-            connection.execute("UPDATE price_refresh_state SET running_since = 0 WHERE id = 1")
+            connection.execute(
+                "UPDATE price_refresh_state SET running_since = 0, finished_at = ? WHERE id = 1",
+                (time.time(),),
+            )
 
 
 
 def claim_price_refresh(force=False):
-    """Réserve la relève des prix et la lance en arrière-plan ; False si déjà lancée."""
+    """Réserve la relève des prix et la lance en arrière-plan ; False si déjà lancée.
+
+    `force` sert au bouton « Rafraîchir les prix » : il passe outre l'horodatage
+    du jour pour relancer la file, mais **ne refait pas** les prix déjà frais.
+    """
+    if not config.external_requests_enabled():
+        return False
     with db.database() as connection:
         state = connection.execute(
             "SELECT last_refresh_date, running_since FROM price_refresh_state WHERE id = 1"
@@ -345,14 +592,17 @@ def claim_price_refresh(force=False):
             # Le bouton force une relève : on efface l'horodatage du jour pour
             # qu'elle reparte vraiment au lieu de ne rien relever.
             connection.execute(
-                "UPDATE price_refresh_state SET last_refresh_date = '', running_since = ? WHERE id = 1",
+                "UPDATE price_refresh_state SET last_refresh_date = '', running_since = ?, "
+                "progress_done = 0, progress_total = 0 WHERE id = 1",
                 (time.time(),),
             )
         else:
             if state["last_refresh_date"] == time.strftime("%Y-%m-%d"):
                 return False
             connection.execute(
-                "UPDATE price_refresh_state SET running_since = ? WHERE id = 1", (time.time(),)
+                "UPDATE price_refresh_state SET running_since = ?, "
+                "progress_done = 0, progress_total = 0 WHERE id = 1",
+                (time.time(),),
             )
     threading.Thread(target=run_price_refresh, daemon=True).start()
     return True
@@ -361,7 +611,7 @@ def claim_price_refresh(force=False):
 
 def request_price_refresh():
     """Lance la relève des prix au premier affichage de la journée, en arrière-plan."""
-    if prices_enabled() and not prices_refreshed_today():
+    if config.external_requests_enabled() and prices_enabled() and not prices_refreshed_today():
         claim_price_refresh()
 
 
@@ -378,14 +628,31 @@ def price_refresh_running():
 
 
 def load_price_map(connection):
-    """Prix unitaires en euros, par (référence, couleur), pour les prix connus."""
+    """Prix unitaires en euros, par (référence, couleur), pour les prix connus.
+
+    Une figurine n'a pas de référence BrickOwl : son prix estimé est la somme des
+    composants déjà relevés, multipliée par leur quantité dans la figurine. Cela
+    ne coûte **aucune requête** de plus et suit automatiquement les prix des pièces.
+    """
     rate = rates.current_rate()
-    return {
+    price_map = {
         (row["part_num"], int(row["color_id"] or 0)): round(float(row["price_gbp"]) * rate, 2)
         for row in connection.execute(
             "SELECT part_num, color_id, price_gbp FROM part_prices WHERE price_gbp > 0"
         ).fetchall()
     }
+    for row in connection.execute(
+        """
+        SELECT mp.fig_num, SUM(pp.price_gbp * mp.quantity) AS price_gbp
+        FROM minifig_parts mp
+        JOIN part_prices pp
+            ON pp.part_num = mp.part_num AND pp.color_id = mp.color_id
+        WHERE pp.price_gbp > 0
+        GROUP BY mp.fig_num
+        """
+    ).fetchall():
+        price_map[(row["fig_num"], 0)] = round(float(row["price_gbp"]) * rate, 2)
+    return price_map
 
 
 

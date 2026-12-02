@@ -58,18 +58,18 @@
 .instruction-dropzone.is-error .instruction-dropzone-hint { color: var(--danger-ink); }
 .instruction-upload .button:disabled { opacity: .45; cursor: default; }
 
-/* Le lecteur est un bloc comme les autres : même largeur et même boite que les
-   panneaux de la page. Le fond du bloc et du cadre reprend le fond du site pour
-   que le PDF ne flotte pas dans un noir plus sombre que la page. */
+/* Le bandeau, le cadre et le fond d'attente du lecteur utilisent `--panel`,
+   comme les autres cartes du thème. La barre d'outils interne au lecteur PDF du
+   navigateur reste sous son contrôle : le CSS du site ne peut pas la recolorer. */
 .instruction-viewer-note { margin: 2px 0 8px; }
 .instruction-error { color: var(--danger-bright) !important; }
-.instruction-viewer-band { display: grid; gap: 12px; padding: 14px; background: var(--bg); }
+.instruction-viewer-band { display: grid; gap: 12px; padding: 14px; background: var(--panel); }
 .instruction-viewer-band.is-hidden { display: none; }
-.instruction-viewer-shell { position: relative; width: 100%; min-height: 420px; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); height: 75vh; }
+.instruction-viewer-shell { position: relative; width: 100%; min-height: 420px; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); height: 75vh; }
 /* Le lecteur PDF natif suit la préférence de couleur du cadre : « dark » est
    celle du site. Les navigateurs qui acceptent « transparent » peignent le fond
    de la page dans la couleur du site. */
-.instruction-viewer { display: block; width: 100%; height: 100%; border: 0; background-color: var(--bg); color-scheme: dark; }
-.instruction-viewer-loading { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--muted); font-size: 13px; background: radial-gradient(circle at 50% 40%, var(--drop-bg), var(--bg) 72%); transition: opacity .25s ease; }
+.instruction-viewer { display: block; width: 100%; height: 100%; border: 0; background-color: var(--panel); color-scheme: dark; }
+.instruction-viewer-loading { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--muted); font-size: 13px; background: radial-gradient(circle at 50% 40%, var(--drop-bg), var(--panel) 72%); transition: opacity .25s ease; }
 .instruction-viewer-loading .button-spinner { display: inline-block; width: 24px; height: 24px; flex-basis: 24px; border-width: 3px; border-color: var(--purple); border-right-color: transparent; }
 .instruction-viewer-shell.is-loaded .instruction-viewer-loading { visibility: hidden; opacity: 0; pointer-events: none; }

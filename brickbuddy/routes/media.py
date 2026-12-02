@@ -1,6 +1,8 @@
 """Images Rebrickable servies depuis le cache local."""
+from .. import config
 from .. import db
 from .. import images
+from .. import set_gallery
 from ..flask_app import app
 from flask import Response, abort, send_file
 from pathlib import Path
@@ -10,6 +12,30 @@ import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
+
+@app.get("/media/set-images/<image_key>")
+def cached_set_image(image_key):
+    """Photo officielle d'un set, servie depuis `data/set-images`."""
+    if not re.fullmatch(r"[a-f0-9]{64}", image_key):
+        abort(404)
+    with db.database() as connection:
+        cached = connection.execute(
+            "SELECT content_type FROM set_images WHERE image_key = ?", (image_key,)
+        ).fetchone()
+    if cached is None:
+        abort(404)
+    content_type = cached["content_type"]
+    extension = images.IMAGE_TYPES.get(content_type)
+    image_path = set_gallery.set_images_path() / f"{image_key}{extension}" if extension else None
+    if not image_path or not image_path.is_file():
+        abort(404)
+    return send_file(
+        image_path,
+        mimetype=content_type,
+        conditional=True,
+        max_age=31536000,
+    )
+
 
 @app.get("/media/rebrickable/<image_key>")
 def cached_rebrickable_image(image_key):
@@ -36,6 +62,9 @@ def cached_rebrickable_image(image_key):
             conditional=True,
             max_age=31536000,
         )
+
+    if not config.external_requests_enabled():
+        return Response(status=204)
 
     source_url = cached["source_url"]
     parsed = urllib.parse.urlparse(source_url)

@@ -20,6 +20,8 @@ RATE_LOCK_SECONDS = 15 * 60
 
 def rate_payload():
     """Réponse du service de change (bouchonnée dans les tests, jamais appelée en test)."""
+    if not config.external_requests_enabled():
+        return {}
     request = urllib.request.Request(RATE_ENDPOINT, headers={"User-Agent": "BrickBuddy/1.0"})
     with urllib.request.urlopen(request, timeout=RATE_TIMEOUT) as response:
         return json.loads(response.read().decode("utf-8"))
@@ -75,6 +77,8 @@ def mark_rate_refreshed():
 
 def refresh_rate():
     """Relève le taux et l'enregistre ; un service injoignable garde le taux connu."""
+    if not config.external_requests_enabled():
+        return None
     try:
         payload = rate_payload()
     except (OSError, ValueError) as error:
@@ -105,6 +109,8 @@ def run_rate_refresh():
 def refresh_now():
     """Relève le taux pendant la requête en cours (bouton des paramètres) : la
        réponse confirme le résultat, et le verrou est libéré avant la réponse."""
+    if not config.external_requests_enabled():
+        return None
     state = stored_state()
     if state is None or (state["running_since"] and time.time() - state["running_since"] < RATE_LOCK_SECONDS):
         return None
@@ -119,6 +125,8 @@ def refresh_now():
 
 def claim_rate_refresh(force=False):
     """Réserve le relevé du taux et le lance en arrière-plan ; False si déjà lancé."""
+    if not config.external_requests_enabled():
+        return False
     state = stored_state()
     if state is None:
         return False

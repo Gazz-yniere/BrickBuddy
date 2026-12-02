@@ -150,7 +150,11 @@ def initialize_database():
             CREATE TABLE IF NOT EXISTS price_refresh_state (
                 id INTEGER PRIMARY KEY CHECK(id = 1),
                 last_refresh_date TEXT NOT NULL DEFAULT '',
-                running_since REAL NOT NULL DEFAULT 0
+                running_since REAL NOT NULL DEFAULT 0,
+                progress_done INTEGER NOT NULL DEFAULT 0,
+                progress_total INTEGER NOT NULL DEFAULT 0,
+                finished_at REAL NOT NULL DEFAULT 0,
+                black_boids_migrated INTEGER NOT NULL DEFAULT 0
             );
             INSERT OR IGNORE INTO price_refresh_state (id, last_refresh_date, running_since)
                 VALUES (1, '', 0);
@@ -158,6 +162,26 @@ def initialize_database():
                 name TEXT PRIMARY KEY,
                 value TEXT NOT NULL DEFAULT ''
             );
+            CREATE TABLE IF NOT EXISTS set_images (
+                set_num TEXT NOT NULL,
+                image_key TEXT NOT NULL DEFAULT '',
+                content_type TEXT NOT NULL DEFAULT '',
+                sort_order INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE TABLE IF NOT EXISTS value_history (
+                date TEXT PRIMARY KEY,
+                amount REAL NOT NULL DEFAULT 0
+            );
+            CREATE TABLE IF NOT EXISTS part_categories (
+                part_num TEXT PRIMARY KEY,
+                category_id INTEGER NOT NULL DEFAULT 0,
+                category_name TEXT NOT NULL DEFAULT ''
+            );
+            CREATE TABLE IF NOT EXISTS part_category_state (
+                id INTEGER PRIMARY KEY CHECK(id = 1),
+                fetched_at REAL NOT NULL DEFAULT 0
+            );
+            INSERT OR IGNORE INTO part_category_state (id, fetched_at) VALUES (1, 0);
             CREATE TABLE IF NOT EXISTS exchange_rate (
                 id INTEGER PRIMARY KEY CHECK(id = 1),
                 rate REAL NOT NULL DEFAULT 0,
@@ -233,6 +257,60 @@ def initialize_database():
             connection.execute(
                 "ALTER TABLE minifig_parts ADD COLUMN tracking_version INTEGER NOT NULL DEFAULT 0"
             )
+        price_columns = {
+            row["name"] for row in connection.execute("PRAGMA table_info(price_refresh_state)")
+        }
+        if "progress_done" not in price_columns:
+            connection.execute(
+                "ALTER TABLE price_refresh_state ADD COLUMN progress_done INTEGER NOT NULL DEFAULT 0"
+            )
+        if "progress_total" not in price_columns:
+            connection.execute(
+                "ALTER TABLE price_refresh_state ADD COLUMN progress_total INTEGER NOT NULL DEFAULT 0"
+            )
+        if "finished_at" not in price_columns:
+            connection.execute(
+                "ALTER TABLE price_refresh_state ADD COLUMN finished_at REAL NOT NULL DEFAULT 0"
+            )
+        image_columns = {
+            row["name"] for row in connection.execute("PRAGMA table_info(set_images)")
+        }
+        if "url" in image_columns:
+            # Première version du carrousel : SQLite ne sait pas supprimer une
+            # colonne, on reconstruit la table pour enlever `url NOT NULL`.
+            connection.execute("ALTER TABLE set_images RENAME TO set_images_old")
+            connection.execute(
+                """
+                CREATE TABLE set_images (
+                    set_num TEXT NOT NULL,
+                    image_key TEXT NOT NULL DEFAULT '',
+                    content_type TEXT NOT NULL DEFAULT '',
+                    sort_order INTEGER NOT NULL DEFAULT 0
+                )
+                """
+            )
+            connection.execute("DROP TABLE set_images_old")
+        elif "image_key" not in image_columns:
+            connection.execute(
+                "ALTER TABLE set_images ADD COLUMN image_key TEXT NOT NULL DEFAULT ''"
+            )
+            connection.execute(
+                "ALTER TABLE set_images ADD COLUMN content_type TEXT NOT NULL DEFAULT ''"
+            )
+            connection.execute("DELETE FROM set_images")  # anciennes URLs distantes
+        if "black_boids_migrated" not in price_columns:
+            connection.execute(
+                "ALTER TABLE price_refresh_state ADD COLUMN black_boids_migrated INTEGER NOT NULL DEFAULT 0"
+            )
+        migrated_row = connection.execute(
+            "SELECT black_boids_migrated FROM price_refresh_state WHERE id = 1"
+        ).fetchone()
+        if migrated_row and not migrated_row["black_boids_migrated"]:
+            # La couleur 0 (Black) était confondue avec les figurines et rejetée ;
+            # on purge ces faux marqueurs vides pour que le prochain relevé les récupère.
+            connection.execute("DELETE FROM part_boids WHERE color_id = 0 AND boid = ''")
+            connection.execute("DELETE FROM part_prices WHERE boid = '' AND price_gbp = 0")
+            connection.execute("UPDATE price_refresh_state SET black_boids_migrated = 1 WHERE id = 1")
         connection.execute(
             """
             UPDATE minifig_parts

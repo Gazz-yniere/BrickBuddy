@@ -6,24 +6,53 @@
 .color-heading { display: grid; flex: 1; gap: 3px; min-width: 0; }
 .color-heading h3 { margin: 0; overflow: hidden; color: var(--ink); font: 600 15px var(--font-display); text-overflow: ellipsis; white-space: nowrap; }
 .color-heading span { color: var(--muted); font-size: 12px; }
+/* Part déjà réunie d'une couleur, sous son nom */
+.color-progress { display: block; width: min(100%, 520px); height: 6px; margin-top: 3px; overflow: hidden; border: 0; border-radius: 999px; appearance: none; background: var(--chart-track); }
+.color-progress::-webkit-progress-bar { border-radius: 999px; background: var(--chart-track); }
+.color-progress::-webkit-progress-value { border-radius: 999px; background: var(--found-color); }
+.color-progress::-moz-progress-bar { border-radius: 999px; background: var(--found-color); }
 .color-totals { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; }
 .color-totals strong { color: var(--missing-color); font: 700 22px var(--font-display); }
 .color-totals span { color: var(--muted); font-size: 12px; }
 
-.parts-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); align-items: start; gap: 5px; padding: 5px; border-top: 1px solid var(--line); }
-.part-missing-total { display: flex; align-items: baseline; gap: 5px; }
-.part-missing-total strong { font: 700 24px/1 var(--font-display); }
-.part-missing-total span { color: var(--muted); font-size: 12px; }
-.piece-set-list { display: grid; width: 100%; gap: 3px; margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--line); }
-/* Les cartes de pièces tiennent sur une ligne : la ligne de set ne s'enroule pas */
+.parts-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(164px, 1fr)); align-items: start; gap: 5px; padding: 5px; border-top: 1px solid var(--line); }
+.part-missing-total { display: flex; align-items: baseline; gap: 4px; white-space: nowrap; }
+.part-missing-total strong { font: 700 20px/1 var(--font-display); }
+.part-missing-total span { color: var(--muted); font-size: 11px; }
+.piece-set-list { display: grid; width: 100%; gap: 3px; margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line); }
+/* Une ligne par set : étiquette du set, nom (coupé, entier au survol), reste
+   à trouver et boutons. Les boutons gardent la taille commune (--step-size). */
 .piece-set-list .set-status-form { flex-wrap: nowrap; gap: 3px; }
-.piece-set-list .set-tag { flex: 1 1 auto; font-size: 12px; }
-.piece-set-list .set-tag small { font-size: 11px; }
-.piece-set-list .set-status-form .set-missing-count { flex: 0 0 auto; min-width: 15px; font-size: 15px; }
+.piece-set-list .set-status-form + .set-status-form { padding-top: 3px; border-top: 1px solid var(--line); }
+.piece-set-list .set-tag { display: flex; flex: 1 1 0; min-width: 0; flex-direction: row; align-items: center; gap: 4px; font-size: 12px; }
+.piece-set-list .set-tag-num { flex: 0 0 auto; max-width: 100%; }
+.piece-set-list .set-tag-num .set-chip { padding: 0 5px; font-size: 10.5px; }
+.piece-set-list .set-tag small { display: block; min-width: 0; flex: 1 1 auto; overflow: hidden; color: var(--muted); font-size: 11px; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+.piece-set-list .set-tag small.set-meta { display: none; }
+.piece-set-list .set-status-form .set-missing-count { flex: 0 0 auto; min-width: 12px; font-size: 14px; text-align: center; }
+/* Un seul set : son reste à trouver est déjà en tête de carte, la place va au nom */
+.piece-set-list > .set-status-form:only-child .set-missing-count { display: none; }
 .piece-set-list .set-status-form .set-step-button,
-.piece-set-list .set-status-form .set-complete-part { width: 34px; height: 34px; }
-.piece-set-list .set-status-form .set-step-button { font-size: 22px; }
-.piece-set-list .set-status-form .set-complete-part svg { width: 18px; height: 18px; }
+.piece-set-list .set-status-form .set-complete-part { width: var(--step-size); height: var(--step-size); }
+.piece-set-list .set-status-form .set-step-button { font-size: calc(var(--step-size) * .62); }
+.piece-set-list .set-status-form .set-complete-part svg { width: calc(var(--step-size) * .55); height: calc(var(--step-size) * .55); }
+/* Écran tactile : des boutons à hauteur de doigt ; s'il manque de place, le
+   nom du set garde sa ligne et les boutons passent dessous. */
+@media (pointer: coarse) {
+  .piece-set-list .set-status-form { flex-wrap: wrap; row-gap: 2px; }
+  .piece-set-list .set-tag { flex: 1 1 100px; }
+}
+/* Carte étroite, à la souris : le nom du set s'efface s'il ne tiendrait qu'en
+   deux lettres (il reste dans l'infobulle), et les boutons se resserrent. */
+.piece-set-list { container-type: inline-size; }
+@media not (pointer: coarse) {
+  @container (max-width: 150px) {
+    .piece-set-list .set-tag small { display: none; }
+  }
+  @container (max-width: 128px) {
+    .piece-set-list .set-status-form { --step-size: 22px; }
+  }
+}
 
 /* Ajout d'une pièce saisie à la main */
 .manual-add { border-top: 1px solid var(--line); }
@@ -35,12 +64,54 @@
 .manual-form input { width: 76px; height: 32px; padding: 0 7px; font-size: 12px; }
 .manual-form label:nth-child(2) input { width: 120px; }
 
-/* Sets encore à réunir, en haut de la page */
-.candidate-grid { margin-bottom: 20px; }
-.candidate-actions { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 5px; margin-left: auto; }
-.candidate-actions .button { min-height: 32px; padding: 0 10px; font-size: 12px; }
+/* Sets encore à réunir, en haut de la page : trois cartes par ligne, chacune
+   avec son avancement dans la teinte du set (la même que ses lignes de pièces). */
+.candidate-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; margin-bottom: 20px; }
+.candidate-card { display: grid; grid-template-rows: auto auto 1fr auto; gap: 10px; padding: 12px; transition: opacity .16s ease, border-color .16s ease, box-shadow .16s ease; }
+.candidate-card .set-title h3 { margin-bottom: 5px; }
+
+/* Filtre par set : un clic sur la carte (hors boutons) l'ajoute ou la retire.
+   Choisie, elle prend un contour de sa teinte ; les autres passent en retrait. */
+.candidate-card.is-selectable { cursor: pointer; }
+.candidate-card.is-selectable:hover { border-color: var(--accent-line); }
+.candidate-select { display: block; color: inherit; }
+.candidate-select:focus-visible { border-radius: 6px; outline: 2px solid var(--purple); outline-offset: 2px; }
+.candidate-select:hover h3 { color: var(--purple); }
+.candidate-card.is-active, .candidate-card.is-active:hover { border-color: var(--set-tone); box-shadow: 0 0 0 1px var(--set-tone); }
+.candidate-card.is-inactive { opacity: .42; }
+.candidate-card.is-inactive .set-avatar img { filter: grayscale(1); }
+.candidate-card.is-inactive:hover, .candidate-card.is-inactive:focus-within { opacity: .75; }
+.candidate-filter-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; color: var(--muted); font-size: 12px; }
+.candidate-filter-note .origin-chip { min-height: 26px; }
+.results-set-filter { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 auto 0 12px; }
+.results-set-filter .set-chip { font-size: 12px; }
+.results-set-reset { color: var(--purple); font-size: 12px; font-weight: 700; }
+.results-set-reset:hover { color: var(--accent-ink); text-decoration: underline; }
+.candidate-card .set-header { flex-wrap: nowrap; align-items: flex-start; padding: 0; border-bottom: 0; }
+.candidate-card .set-avatar img { border-radius: 7px; }
+.candidate-card .set-title h3 { font-size: 14px; }
+.candidate-card .set-title > span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.4; }
+.candidate-remove { margin: 0 0 0 auto; }
+.candidate-progress { display: grid; gap: 6px; }
+.candidate-progress-caption { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.candidate-progress-caption .set-progress { justify-content: flex-start; min-width: 0; color: var(--set-tone, var(--missing-color)); }
+.candidate-progress-caption .set-progress strong { font: 700 18px var(--font-display); }
+.candidate-progress-caption .set-progress span { font-size: 12px; }
+.candidate-progress-pct { color: var(--ink); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.candidate-progress-bar { display: block; width: 100%; height: 7px; overflow: hidden; border: 0; border-radius: 999px; appearance: none; background: var(--chart-track); }
+.candidate-progress-bar::-webkit-progress-bar { border-radius: 999px; background: var(--chart-track); }
+.candidate-progress-bar::-webkit-progress-value { border-radius: 999px; background: var(--set-tone, var(--missing-color)); }
+.candidate-progress-bar::-moz-progress-bar { border-radius: 999px; background: var(--set-tone, var(--missing-color)); }
+.candidate-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; align-self: end; }
+.candidate-actions form { margin: 0; }
+.candidate-actions-main { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; margin-left: auto; }
+.candidate-actions .button { min-height: 32px; padding: 0 12px; font-size: 12px; }
 .candidate-actions .button:disabled { opacity: .45; cursor: default; }
+.candidate-actions .icon-button:not(.set-copy-button) { display: grid; width: 32px; height: 32px; place-items: center; border: 1px solid var(--line); border-radius: 50%; color: var(--muted-strong); background: var(--control-bg); font-size: 15px; }
+.candidate-actions .icon-button:not(.set-copy-button):hover { color: var(--ink); background: var(--control-hover-bg); }
+.candidate-actions .set-copy-button { width: 32px; height: 32px; }
 .candidate-actions .candidate-complete-button { width: 32px; height: 32px; }
 .candidate-complete-button svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 2; }
 .candidate-complete-button:disabled { opacity: .4; cursor: default; }
+.candidate-card .empty-parts { padding: 4px 0 0; }
 .collection-note { margin: -4px 0 20px; color: var(--muted); font-size: 12px; }

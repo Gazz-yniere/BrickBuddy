@@ -260,6 +260,10 @@ def take_stock_for_set(set_id):
                 "SELECT set_num FROM sets WHERE id = ?", (set_id,)
             ).fetchone()
         if set_row is not None and set_row["set_num"]:
+            if request.form.get("sets") == "0":
+                return redirect(
+                    url_for("verify_set_page", set_num=set_row["set_num"], sets="0")
+                )
             return redirect(url_for("verify_set_page", set_num=set_row["set_num"]))
         return redirect(url_for("inventory_page"))
     if return_to == "pieces":

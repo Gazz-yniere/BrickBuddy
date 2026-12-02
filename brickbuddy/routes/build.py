@@ -163,6 +163,11 @@ def download_instruction(set_id):
             ))
         flash("Cette notice est déjà enregistrée.", "success")
         return redirect(destination(existing["id"]))
+    if not config.external_requests_enabled():
+        if is_ajax:
+            return jsonify({"saved": False, "disabled": True})
+        flash("Les téléchargements externes sont désactivés.", "info")
+        return redirect(destination())
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
     try:
         with urllib.request.build_opener(instructions.LegoPdfRedirectHandler()).open(req, timeout=30) as response:

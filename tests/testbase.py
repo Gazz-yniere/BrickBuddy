@@ -3,17 +3,13 @@
 Les fichiers test_*.py héritent de SuiteTests : ils partagent la base temporaire,
 la session déjà authentifiée et les bouchons Rebrickable / BrickOwl.
 """
-import csv
 import io
 import json
 import logging
 import os
-import re
 import tempfile
 import time
 import unittest
-import urllib.error
-import xml.etree.ElementTree as ET
 from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import patch
@@ -24,18 +20,11 @@ os.environ["DATABASE_PATH"] = str(Path(tempfile.mkdtemp()) / "legolist.db")
 
 import app as legolist
 from brickbuddy import (
-    assets,
     auth,
     brickowl,
-    colors,
-    config,
+    categories,
     db,
-    exports,
-    images,
-    instructions,
-    inventory,
-    prices,
-    rebrickable,
+    set_gallery,
 )
 from brickbuddy.flask_app import app
 
@@ -43,12 +32,13 @@ from brickbuddy.flask_app import app
 class ImmediateThread:
     """Fil qui s'exécute dans le test : la relève des prix devient déterministe."""
 
-    def __init__(self, target=None, **_kwargs):
+    def __init__(self, target=None, kwargs=None, **_kwargs):
         self.target = target
+        self.kwargs = dict(kwargs or {})
 
     def start(self):
         if self.target:
-            self.target()
+            self.target(**self.kwargs)
 
 
 class SilentThread:
@@ -113,6 +103,15 @@ class SuiteTests(unittest.TestCase):
         self.thread_patcher = patch.object(legolist.threading, "Thread", SilentThread)
         self.thread_patcher.start()
         self.addCleanup(self.thread_patcher.stop)
+        # Aucun test ne contacte la fiche LEGO : le carrousel est bouché par défaut.
+        self.official_images_fetcher = set_gallery.fetch_official_images
+        self.gallery_patcher = patch.object(set_gallery, "fetch_official_images", return_value=[])
+        self.gallery_patcher.start()
+        self.addCleanup(self.gallery_patcher.stop)
+        # Aucun test ne contacte Rebrickable pour les catégories de pièces.
+        self.categories_patcher = patch.object(categories, "ensure_categories")
+        self.categories_patcher.start()
+        self.addCleanup(self.categories_patcher.stop)
         self.path_patcher = patch.object(db, "DATABASE_PATH", self.db_path)
         self.path_patcher.start()
         legolist.initialize_database()

@@ -8,6 +8,11 @@
 .brand-mark { display: grid; width: 34px; height: 34px; flex: 0 0 34px; place-items: center; border-radius: 11px; color: var(--white-bg); background: var(--purple-strong); box-shadow: 0 5px 16px var(--purple-shadow); font: 700 18px var(--font-display); }
 .brand-mark.small { width: 23px; height: 23px; flex-basis: 23px; border-radius: 7px; font-size: 12px; }
 .brand-light { color: var(--purple); }
+/* Bouton burger : inutile sur grand écran, la barre latérale reste visible. */
+.nav-toggle { display: none; }
+
+/* Le menu commence sous la marque : sans cet écart, la première ligne colle au logo. */
+.main-nav { margin-top: 22px; }
 
 .nav-icon { display: grid; width: 20px; place-items: center; color: var(--muted); font-size: 16px; }
 .nav-count { display: grid; min-width: 20px; height: 20px; place-items: center; margin-left: auto; padding: 0 5px; border-radius: 6px; background: var(--hover-bg); color: var(--muted-strong); font-size: 11px; }
@@ -22,16 +27,9 @@
 .logout-button:hover { border-color: var(--accent-hover-line); color: var(--accent-ink); background: var(--accent-bg); }
 
 .topbar-actions { display: flex; align-items: center; gap: 16px; }
-.topbar-title > span:first-child { font-size: 13px; color: var(--purple-strong); }
-/* L'export ne concerne que les pièces à acquérir : il n'apparaît que là. */
-.export-link { color: var(--purple); font-size: 11px; font-weight: 700; }
-.export-link span { padding-left: 5px; }
-
-.page-intro { display: flex; align-items: start; justify-content: space-between; gap: 20px; margin-bottom: 24px; }
+.topbar-actions:empty { display: none; }
+.page-actions { display: flex; margin-bottom: 18px; }
+.topbar-intro .missing-total strong { font-size: 20px; }
 .eyebrow { color: var(--purple); font-size: 12px; font-weight: 800; letter-spacing: 1.55px; }
-.eyebrow span { padding-right: 5px; font-size: 13px; }
-.page-intro h1 { margin: 9px 0 6px; font: 700 clamp(29px, 3vw, 37px)/1.1 var(--font-display); letter-spacing: -1.7px; }
-.page-intro p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
-.page-intro > .button { flex: 0 0 auto; }
 
 .footer > span:last-child { margin-left: auto; }

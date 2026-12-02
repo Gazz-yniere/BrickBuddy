@@ -10,6 +10,8 @@ from brickbuddy import instructions
 import app as legolist
 from testbase import SuiteTests
 
+# Recherche, parsing et téléchargements sont testés sur des réponses locales.
+@patch.dict("os.environ", {"EXTERNAL_REQUESTS_ENABLED": "true"})
 class NoticesTests(SuiteTests):
     def test_instruction_upload_read_share_and_delete(self):
         set_id = self.add_set_and_part()
@@ -518,8 +520,8 @@ class NoticesTests(SuiteTests):
         self.assertIn(".instruction-card-actions .button { width: 100%;", css)
         # Le lecteur reprend le fond du site, pas un noir plus sombre, et sa
         # boite est celle des autres panneaux de la page.
-        self.assertIn("padding: 14px; background: var(--bg)", css)
-        self.assertIn("background-color: var(--bg); color-scheme: dark; }", css)
+        self.assertIn("padding: 14px; background: var(--panel)", css)
+        self.assertIn("background-color: var(--panel); color-scheme: dark; }", css)
         # Le CSS ne vit plus que dans les feuilles : aucun gabarit n'ecrit de style.
         self.assertNotIn("<style", page)
         self.assertNotIn("<noscript", page)

@@ -28,13 +28,24 @@ class SiteTests(SuiteTests):
         self.assertIn('class="sidebar-bottom"', page)
         self.assertLess(page.index('href="/parametres"'), page.index('action="/logout"'))
 
-    def test_topbar_carries_only_the_page_name(self):
+    def test_filters_are_collapsible_with_a_title(self):
+        for path in ("/pieces", "/inventaire", "/manquantes"):
+            page = self.client.get(path).get_data(as_text=True)
+            self.assertIn('<details class="toolbar-card filters-panel"', page)
+            self.assertIn("<summary>Filtres <span class=\"collection-set-chevron\"", page)
+            self.assertNotIn('>Appliquer</button>', page)
+            self.assertNotIn(">Effacer</a>", page)
+        scripts = self.client.get("/static/js/core.js").get_data(as_text=True)
+        self.assertIn("filter-form", scripts)
+        self.assertIn("requestSubmit()", scripts)
+
+    def test_topbar_carries_the_page_intro(self):
         page = self.client.get("/pieces").get_data(as_text=True)
-        self.assertIn('class="topbar-title"', page)
-        self.assertIn("data-page-title>PIÈCES À RÉUNIR", page)
-        # « MON ATELIER » et l'eyebrow de la page ne portent plus le nom de l'écran.
+        self.assertIn('class="topbar-intro"', page)
+        self.assertIn("<h1 data-page-title>Pièces à réunir</h1>", page)
+        self.assertIn("Choisis les sets dont tu recherches les pièces.", page)
+        self.assertNotIn('class="page-intro"', page)
         self.assertNotIn("MON ATELIER", page)
-        self.assertNotIn('<div class="eyebrow"><span>', page)
 
     def test_buildable_page_and_routes_are_removed(self):
         for path in (
@@ -72,6 +83,7 @@ class SiteTests(SuiteTests):
         # variables.css porte les couleurs, les feuilles partagées le layout et
         # les composants, la feuille de l'écran vient après, le responsive en dernier.
         for sheet in (
+            "css/fonts.css",
             "css/variables.css",
             "css/critical.css",
             "css/base.css",
@@ -84,23 +96,72 @@ class SiteTests(SuiteTests):
         self.assertLess(page.index("css/variables.css"), page.index("css/base.css"))
         self.assertLess(page.index("css/components.css"), page.index("css/pieces.css"))
         self.assertLess(page.index("css/pieces.css"), page.index("css/responsive.css"))
-        # Seules les polices sont chargées en différé : les feuilles locales sont bloquantes.
-        self.assertEqual(page.count('media="print"'), 1)
-        self.assertIn("fonts.googleapis.com", page.split('media="print"')[0])
-        self.assertNotIn("static/css/", page.split('media="print"')[0])
+        # Les polices et les feuilles restent locales ; font-display gère leur chargement.
+        self.assertNotIn('media="print"', page)
+        self.assertNotIn("fonts.googleapis.com", page)
+        self.assertNotIn("fonts.gstatic.com", page)
         # Aucun gabarit n'écrit de CSS : tout vit dans les feuilles.
         self.assertNotIn("<style", page)
-        for script in ("js/core.js", "js/inventory.js", "js/instructions.js", "js/images.js"):
+        for script in (
+            "js/core.js", "js/inventory.js", "js/instructions.js", "js/images.js",
+            "js/highcharts.js", "js/dashboard.js",
+        ):
             self.assertIn(f"static/{script}", page)
-        # core.js est chargé en premier : les autres fichiers s'appuient sur lui.
+        # core.js est chargé en premier, Highcharts avant le module qui l'utilise.
         self.assertLess(page.index("js/core.js"), page.index("js/instructions.js"))
+        self.assertLess(page.index("js/highcharts.js"), page.index("js/dashboard.js"))
+        charts = self.client.get("/static/js/dashboard.js").get_data(as_text=True)
+        self.assertIn('pointFormat: "{point.name} · {point.y} ({point.percentage:.0f} %)"', charts)
+        self.assertIn('headerFormat: ""', charts)
         # L'écran de connexion charge les feuilles partagées et la sienne, pas celles des écrans.
         anonymous = app.test_client()
         login = anonymous.get("/login").get_data(as_text=True)
-        for sheet in ("css/variables.css", "css/base.css", "css/layout.css", "css/login.css"):
+        for sheet in ("css/fonts.css", "css/variables.css", "css/base.css", "css/layout.css", "css/login.css"):
             self.assertIn(f"static/{sheet}", login)
         self.assertNotIn("css/pieces.css", login)
         self.assertNotIn("<style", login)
+        self.assertNotIn("fonts.googleapis.com", login)
+        self.assertNotIn("fonts.gstatic.com", login)
+
+    def test_fonts_are_bundled_locally_with_latin_and_extended_latin_subsets(self):
+        response = self.client.get("/static/css/fonts.css")
+        self.assertEqual(response.status_code, 200)
+        css = response.get_data(as_text=True)
+        response.close()
+        self.assertNotIn("fonts.googleapis.com", css)
+        self.assertNotIn("fonts.gstatic.com", css)
+        self.assertEqual(css.count("@font-face"), 4)
+        self.assertEqual(css.count("font-weight: 400 800"), 2)
+        self.assertEqual(css.count("font-weight: 500 700"), 2)
+        self.assertEqual(css.count("font-display: swap"), 4)
+        for family in ("dm-sans", "space-grotesk"):
+            for subset in ("latin", "latin-ext"):
+                path = f"../fonts/{family}-{subset}.woff2"
+                self.assertIn(path, css)
+                font = self.client.get(f"/static/fonts/{family}-{subset}.woff2")
+                self.assertEqual(font.status_code, 200)
+                self.assertTrue(font.data.startswith(b"wOF2"))
+                font.close()
+        self.assertEqual(css.count("unicode-range: U+0000-00FF"), 2)
+        self.assertEqual(css.count("unicode-range: U+0100-02BA"), 2)
+
+    def test_mobile_nav_is_a_burger_menu(self):
+        page = self.client.get("/").get_data(as_text=True)
+        self.assertIn('class="nav-toggle"', page)
+        self.assertIn('aria-controls="main-nav"', page)
+        scripts = self.client.get("/static/js/core.js").get_data(as_text=True)
+        self.assertIn(".nav-toggle", scripts)
+        self.assertIn("closeMobileNav", scripts)
+
+    def test_verify_set_reachable_from_the_navigation(self):
+        page = self.client.get("/inventaire").get_data(as_text=True)
+        nav = page.split('class="main-nav"')[1].split("</nav>")[0]
+        self.assertIn('href="/inventaire/verifier"', nav)
+        self.assertIn("Vérifier un set", nav)
+        main = page.split('class="content-area"')[1]
+        self.assertNotIn("Vérifier un set", main)
+        self.assertIn('class="stock-quick-row"', main)
+        self.assertIn('class="stock-optional-row"', main)
 
     def test_filters_and_writes_update_without_reloading_the_page(self):
         self.add_set_and_part()
@@ -111,7 +172,7 @@ class SiteTests(SuiteTests):
         self.assertIn('<form action="/logout" method="post" data-static>', pieces)
         inventory_page = self.client.get("/inventaire").get_data(as_text=True)
         self.assertIn('class="origin-chip is-active" data-dynamic', inventory_page)
-        self.assertIn('href="/manquantes" data-dynamic', self.client.get("/manquantes?sort=missing").get_data(as_text=True))
+        self.assertIn('class="filter-form" method="get" action="/manquantes"', self.client.get("/manquantes?sort=missing").get_data(as_text=True))
         scripts = self.client.get("/static/js/core.js").get_data(as_text=True)
         self.assertIn('[data-page-results]', scripts)
         self.assertIn('matches("[data-static]")', scripts)
