@@ -5,7 +5,9 @@
   "use strict";
   const data = window.BRICKBUDDY_DEMO;
   const script = document.currentScript || [...document.scripts].find((s) => s.src.endsWith("/demo/runtime.js"));
-  const base = new URL("../", script.src);
+  // La démo générée vit sous /demo/, l'adaptateur sous /assets/ : la base vient
+  // du payload pour fonctionner aussi avec un préfixe de projet Pages.
+  const base = data.base ? new URL(data.base, script.src) : new URL("../demo/", script.src);
   const storageKey = `brickbuddy-demo-v1:${base.pathname}`;
   const nativeFetch = window.fetch.bind(window);
   const parse = (markup) => new DOMParser().parseFromString(markup, "text/html");

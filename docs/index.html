@@ -8,7 +8,6 @@
   <title>Brick Buddy · Ta collection, pièce par pièce</title>
   <link rel="icon" href="brickbuddy-logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="site.css">
-  <script src="demo.js" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -49,65 +48,20 @@
         <article class="feature"><span class="feature-icon" aria-hidden="true">▤</span><h3>Mes sets</h3><p>Garde une fiche par exemplaire et retrouve ses pièces en grille, regroupées par couleur.</p></article>
         <article class="feature"><span class="feature-icon" aria-hidden="true">▥</span><h3>Inventaire et vrac</h3><p>Distingue pièces en vrac, dans les sets et réservées, et utilise ton vrac pour compléter tes sets.</p></article>
         <article class="feature"><span class="feature-icon" aria-hidden="true">⇩</span><h3>Export et import</h3><p>Importe les inventaires avec Rebrickable et exporte tes listes en BrickLink XML ou BrickOwl CSV.</p></article>
+        <article class="feature"><span class="feature-icon" aria-hidden="true">◕</span><h3>Vue d'ensemble</h3><p>L'accueil résume la collection avec des graphiques et la valeur estimée quand les prix sont activés.</p></article>
+        <article class="feature"><span class="feature-icon" aria-hidden="true">✓</span><h3>Vérifier un set</h3><p>Compare un inventaire avec ton vrac et tes sets, puis découvre quels sets démonter pour récupérer les pièces manquantes.</p></article>
       </div>
     </section>
 
     <section id="demo" class="section demo-section">
       <div class="container">
-        <div class="demo-intro">
-          <p class="eyebrow">À TOI DE JOUER</p>
-          <h2>Découvre ton futur atelier.</h2>
-          <p>Découvre le suivi avec le Millennium Falcon Microfighter 75193-1, un set Star Wars de 2018 comprenant 92 pièces et une figurine Chewbacca. <a href="https://www.brickeconomy.com/set/75193-1/lego-star-wars-millennium-falcon-microfighter">Voir la fiche du set ↗</a></p>
-          <p class="notice"><strong>Démo statique :</strong> les références et quantités proviennent de l'<a href="https://www.brickowl.com/catalog/lego-millennium-falcon-microfighter-set-75193/inventory?catalog_inventory_display=table">inventaire Brick Owl</a> (89 pièces et une figurine comptée comme un élément). Images : <a href="https://rebrickable.com/">Rebrickable</a>. Les pièces manquantes et le vrac sont fictifs. Les modifications disparaissent au rechargement. L'import, les transferts de vrac et les exports nécessitent l'application complète.</p>
+        <p class="eyebrow">À TOI DE JOUER</p>
+        <h2>Essaye l'atelier, sans installation.</h2>
+        <p>La démo est générée depuis les vrais gabarits de l'application, avec des données fictives : sets, pièces, vrac, notices et prix simulés. Aucune clé ni donnée personnelle n'est utilisée.</p>
+        <div class="actions">
+          <a class="button primary" href="demo/">Ouvrir la démo <span aria-hidden="true">→</span></a>
         </div>
-        <div class="demo-window" id="demo-app">
-          <aside class="demo-sidebar">
-            <div class="demo-brand"><span>B</span> brick<b>buddy</b></div>
-            <span class="demo-side-label">ATELIER · DÉMO</span>
-            <nav class="demo-nav" aria-label="Navigation dans la démo">
-              <button type="button" data-view="pieces" aria-current="page"><span>▦</span> Pièces à réunir</button>
-              <button type="button" data-view="sets"><span>▤</span> Mes sets <small>1</small></button>
-              <button type="button" data-view="inventory"><span>▥</span> Inventaire</button>
-              <button type="button" data-view="missing"><span>⌕</span> Pièces manquantes <small data-total-missing>4</small></button>
-            </nav>
-            <div class="demo-sidebar-note"><strong>Un peu de patience,</strong><span>et la collection prendra forme.</span></div>
-          </aside>
-          <div class="demo-main">
-            <div class="demo-topbar"><span>MON ATELIER / <strong id="demo-breadcrumb">PIÈCES À RÉUNIR</strong></span><button type="button" id="demo-reset">Réinitialiser la démo ↺</button></div>
-            <section class="demo-screen" data-screen="pieces">
-              <p class="demo-eyebrow">✦ LE GRAND TRI</p>
-              <h3>Pièces à réunir</h3>
-              <p>Choisis les sets dont tu recherches les pièces.</p>
-              <div class="demo-section-heading"><div><span>SUIVI DES PIÈCES</span><h4>Sets à réunir <em>1</em></h4></div></div>
-              <article class="demo-set-card">
-                <span class="demo-set-avatar"><img src="demo-images/set.jpg" alt="" width="58" height="58"></span>
-                <div class="demo-set-copy"><strong>Millennium Falcon Microfighter</strong><small>Réf. 75193-1 · 2018 · 92 pièces · 90 éléments suivis (figurine comprise)</small></div>
-                <div class="demo-set-total"><strong data-total-missing>4</strong><small>à réunir</small></div>
-                <button class="demo-complete-set" type="button" data-complete-set>✓ Tout trouvé</button>
-              </article>
-              <div class="demo-toolbar"><label>⌕ <input id="demo-search" type="search" placeholder="Chercher une pièce ou une couleur..." aria-label="Chercher une pièce dans la démo"></label><label>Couleur <select id="demo-color"><option value="">Toutes les couleurs</option></select></label></div>
-              <div class="demo-section-heading"><h4>Pièces à réunir</h4><small>46 références · figurine comprise</small></div>
-              <div class="demo-groups"></div>
-              <p id="demo-no-results" hidden>Aucune pièce trouvée dans la démo.</p>
-            </section>
-            <section class="demo-screen" data-screen="sets" hidden>
-              <p class="demo-eyebrow">✦ TA COLLECTION</p><h3>Mes sets</h3><p>Les sets que tu possèdes, indépendamment des pièces en vrac.</p>
-              <div class="demo-section-heading"><div><span>MES MODÈLES</span><h4>Sets suivis <em>1</em></h4></div></div>
-              <details class="demo-collection" open><summary><span class="demo-set-avatar"><img src="demo-images/set.jpg" alt="" width="58" height="58"></span><span class="demo-set-copy"><strong>Millennium Falcon Microfighter</strong><small>Réf. 75193-1 · 2018 · 92 pièces · 90 éléments suivis (figurine comprise)</small></span><span class="demo-set-total"><strong data-total-missing>4</strong><small>à trouver</small></span><span>⌄</span></summary><div id="demo-collection-parts" class="demo-collection-colors"></div></details>
-            </section>
-            <section class="demo-screen" data-screen="inventory" hidden>
-              <p class="demo-eyebrow">▥ TON INVENTAIRE</p><h3>Mon inventaire</h3><p>Les pièces trouvées et ton vrac de démonstration.</p>
-              <div class="demo-stat-row"><div><strong data-inventory-total>88</strong><span>éléments en tout</span></div><div><strong data-stock-total>2</strong><span>en vrac</span></div><div><strong data-total-found>86</strong><span>dans le set</span></div></div>
-              <div class="demo-section-heading"><h4>Pièces disponibles</h4></div><div class="demo-inventory-list" id="demo-inventory-list"></div>
-            </section>
-            <section class="demo-screen" data-screen="missing" hidden>
-              <p class="demo-eyebrow">✦ LA LISTE DE CHASSE</p><h3>Pièces manquantes</h3><p>Les pièces à retrouver dans cette démonstration.</p>
-              <div class="demo-section-heading"><h4>À dénicher</h4><small><b data-total-missing>4</b> pièces à trouver</small></div><div class="demo-collection-parts" id="demo-missing-list"></div><p id="demo-all-found" hidden>Tout est trouvé !</p>
-            </section>
-            <div id="demo-announcement" class="demo-announcement" role="status" aria-live="polite"></div>
-          </div>
-        </div>
-        <noscript><p class="notice">Active JavaScript pour afficher et utiliser cette démonstration.</p></noscript>
+        <p class="hero-note">Les quantités modifiées restent dans ton navigateur jusqu'à « Réinitialiser la démo ↺ ».</p>
       </div>
     </section>
 
@@ -135,13 +89,13 @@
         <article class="feature">
           <h3>2. Lance l'application</h3>
           <p>Utilise Python et SQLite en local, ou démarre le conteneur avec Docker Compose. Les données restent sur ta machine.</p>
-          <a href="https://github.com/Gazz-yniere/BrickBuddy#lancer-en-local">Installation locale →</a><br>
-          <a href="https://github.com/Gazz-yniere/BrickBuddy#lancer-avec-limage-docker">Installation Docker →</a>
+          <a href="https://github.com/Gazz-yniere/BrickBuddy#-avec-python-en-local">Installation locale →</a><br>
+          <a href="https://github.com/Gazz-yniere/BrickBuddy#-avec-docker-compose">Installation Docker →</a>
         </article>
         <article class="feature">
           <h3>3. Construis ta collection</h3>
           <p>Sans clé Rebrickable, ajoute un set dans « Mes sets » pour saisir ses pièces, puis active « Suivre » pour les réunir.</p>
-          <a href="https://github.com/Gazz-yniere/BrickBuddy#utiliser-brick-buddy">Guide d'utilisation →</a>
+          <a href="https://github.com/Gazz-yniere/BrickBuddy#-chaque-brique-retrouve-sa-place">Guide d'utilisation →</a>
         </article>
       </div>
     </section>

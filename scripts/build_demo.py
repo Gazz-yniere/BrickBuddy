@@ -37,12 +37,12 @@ def seed_database(db):
             "part_num": reference.split(" / ")[0], "part_name": name,
             "color_id": color_ids[color], "color_name": color,
             "quantity": quantity, "item_type": "part",
-            "image_url": f"/demo/images/part{index}.{'png' if index == 20 else 'jpg'}",
+            "image_url": f"/assets/images/part{index}.{'png' if index == 20 else 'jpg'}",
         })
     parts.append({
         "part_num": "fig-demo-chewbacca", "part_name": "Chewbacca avec bandoulière",
         "color_id": 0, "color_name": "Figurine", "quantity": 1,
-        "item_type": "minifig", "image_url": "/demo/images/figure.jpg",
+        "item_type": "minifig", "image_url": "/assets/images/figure.jpg",
     })
     sets = [
         (1, "75193-1", "Millennium Falcon Microfighter", "Star Wars", 2018, 1, 1, parts),
@@ -57,7 +57,7 @@ def seed_database(db):
                 """INSERT INTO sets (id, set_num, title, theme_name, year, in_collection,
                    in_gathering, set_image_url, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (set_id, number, title, theme, year, collected, gathering,
-                 "/demo/images/set.jpg" if set_id in (1, 2) else "",
+                 "/assets/images/set.jpg" if set_id in (1, 2) else "",
                  f"2026-01-{set_id:02} 12:00:00"),
             )
             for index, part in enumerate(selected):
@@ -93,7 +93,7 @@ def seed_database(db):
                     """INSERT INTO minifig_parts (set_id, fig_num, part_num, part_name,
                        color_id, color_name, quantity, missing_quantity, image_url)
                        VALUES (?, 'fig-demo-chewbacca', ?, ?, 308, 'Dark Brown', 1, ?, ?)""",
-                    (set_id, ref, name, int(set_id == 1 and index == 0), f"/demo/images/{image}.jpg"),
+                    (set_id, ref, name, int(set_id == 1 and index == 0), f"/assets/images/{image}.jpg"),
                 )
         connection.execute("INSERT INTO app_settings VALUES ('SHOW_PRICES', '1')")
         connection.execute("UPDATE exchange_rate SET rate = 1.18, fetched_at = 1 WHERE id = 1")
@@ -122,6 +122,8 @@ def rewrite_urls(markup, base_path):
 
 
 def build(output, base_path):
+    # La vitrine occupe la racine du site ; l'application générée vit sous /demo/.
+    app_base = f"{base_path}/demo"
     # Never recursively remove a user-selected path. Generated files may be overwritten.
     if output == ROOT or ROOT.is_relative_to(output) or output.is_relative_to(ROOT / "data"):
         raise ValueError("Choose a dedicated output directory, not the repository or data directory.")
@@ -160,7 +162,7 @@ def build(output, base_path):
             markup = response.get_data(as_text=True)
             # A token is not needed in a static demo, and no session cookie is exported.
             markup = re.sub(r'(<input\b[^>]*name="csrf_token"[^>]*value=")[^"]*', r'\1demo-only', markup)
-            return rewrite_urls(markup, base_path)
+            return rewrite_urls(markup, app_base)
 
         for route in PAGES:
             snapshots[route] = render(route)
@@ -202,27 +204,37 @@ def build(output, base_path):
                 "pages": snapshots,
             }
 
-    # Explicit asset allowlist: do not copy .env, data/, caches, PDFs or screenshots.
+    # Vitrine à la racine : aucun script applicatif, aucune donnée privée.
+    for name in ("index.html", "site.css", "brickbuddy-logo.svg", "demo-pieces.svg"):
+        source = ROOT / "docs" / name
+        if source.exists():
+            shutil.copy2(source, output / name)
+    shutil.copytree(ROOT / "docs/screenshots", output / "screenshots", dirs_exist_ok=True)
+
+    # Assets de l'application, sous /demo/ ; données et adaptateur hors de ce dossier.
     for folder in ("css", "js", "fonts"):
-        shutil.copytree(ROOT / "static" / folder, output / "static" / folder, dirs_exist_ok=True)
-    shutil.copy2(ROOT / "static/favicon.svg", output / "static/favicon.svg")
-    shutil.copytree(ROOT / "docs/demo-images", output / "demo/images", dirs_exist_ok=True)
-    shutil.copy2(ROOT / "scripts/demo_runtime.js", output / "demo/runtime.js")
+        shutil.copytree(ROOT / "static" / folder, output / "demo" / "static" / folder, dirs_exist_ok=True)
+    shutil.copy2(ROOT / "static/favicon.svg", output / "demo" / "static/favicon.svg")
+    # Les URL d'images sont réécrites avec la base de l'application (/demo/).
+    shutil.copytree(ROOT / "docs/demo-images", output / "demo" / "assets" / "images", dirs_exist_ok=True)
+    (output / "assets").mkdir(parents=True, exist_ok=True)
+    shutil.copy2(ROOT / "scripts/demo_runtime.js", output / "assets" / "runtime.js")
+    payload["base"] = app_base + "/"
     serialized = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
-    (output / "demo/data.js").write_text(f"window.BRICKBUDDY_DEMO={serialized};\n", encoding="utf-8")
+    (output / "assets" / "data.js").write_text(f"window.BRICKBUDDY_DEMO={serialized};\n", encoding="utf-8")
     for route in (*PAGES, *(f"/sets/{item['id']}/notices" for item in set_rows)):
         markup = snapshots[route]
-        hooks = (f'<script src="{base_path}/demo/data.js" defer></script>\n'
-                 f'  <script src="{base_path}/demo/runtime.js" defer></script>\n  ')
+        hooks = (f'<script src="{base_path}/assets/data.js" defer></script>\n'
+                 f'  <script src="{base_path}/assets/runtime.js" defer></script>\n  ')
         markup = markup.replace('<script src=', hooks + '<script src=', 1)
         markup = markup.replace('data-page-results>', 'data-page-results><noscript><p class="notice-card">'
                                 'Démo à données fictives : active JavaScript pour utiliser les filtres '
                                 'et les actions locales.</p></noscript>', 1)
-        target = output / route.strip("/") / "index.html"
+        target = output / "demo" / route.strip("/") / "index.html"
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(markup, encoding="utf-8")
     (output / ".nojekyll").write_text("", encoding="utf-8")
-    print(f"Exported {len(snapshots)} Flask snapshots to {output} (base path: {base_path or '/'})")
+    print(f"Exported vitrine + {len(snapshots)} Flask snapshots under demo/ to {output} (base: {base_path or '/'})")
 
 
 def main():

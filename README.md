@@ -98,7 +98,7 @@ Captures disponibles dans le dépôt, réalisées avec une collection de démons
 </tr>
 </table>
 
-La **[démo GitHub Pages](https://gazz-yniere.github.io/BrickBuddy/)** permet d'essayer l'interface sans installation. Elle est générée depuis les gabarits de l'application avec des données fictives ; elle ne se connecte ni à ta base ni aux API. Les quantités modifiées restent dans le navigateur jusqu'à « Réinitialiser la démo ↺ ».
+Le **[site GitHub Pages](https://gazz-yniere.github.io/BrickBuddy/)** présente le projet et mène à la **démo** (`/demo/`), générée depuis les gabarits de l'application avec des données fictives. Elle ne se connecte ni à ta base ni aux API. Les quantités modifiées restent dans le navigateur jusqu'à « Réinitialiser la démo ↺ ».
 
 ## 🚀 Démarrage rapide
 

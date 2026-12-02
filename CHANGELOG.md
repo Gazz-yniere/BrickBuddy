@@ -31,6 +31,8 @@ Les changements notables apportés à Brick Buddy sont consignés ici.
 
 ### Modifié
 
+- Le site GitHub Pages affiche une **vitrine du projet** à la racine, avec un lien
+  vers la démo réelle générée depuis les gabarits de l'application, sous `/demo/`.
 - Dans « Vérifier un set », le choix « avec / sans sets à démonter » se fait
   depuis le résumé et change l'analyse instantanément : les quantités, les
   graphiques et le classement suivent le mode choisi sans nouvelle requête, ni

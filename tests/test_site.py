@@ -3,11 +3,32 @@
 Chaque test pilote l'app par son client de test, sur une base temporaire.
 """
 
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from brickbuddy.flask_app import app
 import app as legolist
 from testbase import SuiteTests
 
 class SiteTests(SuiteTests):
+    def test_pages_build_keeps_a_vitrine_and_moves_the_demo_under_demo(self):
+        from scripts import build_demo
+
+        with TemporaryDirectory() as temporary:
+            output = Path(temporary) / "_site"
+            build_demo.build(output, "")
+            vitrine = (output / "index.html").read_text(encoding="utf-8")
+            self.assertIn('href="demo/"', vitrine)
+            self.assertIn("Essaye l'atelier", vitrine)
+            self.assertTrue((output / "site.css").exists())
+            self.assertTrue((output / "screenshots/mes-sets.png").exists())
+            self.assertTrue((output / "demo/index.html").exists())
+            self.assertTrue((output / "demo/static/css/base.css").exists())
+            self.assertTrue((output / "assets/runtime.js").exists())
+            markup = (output / "demo/pieces/index.html").read_text(encoding="utf-8")
+            self.assertIn("/assets/data.js", markup)
+            self.assertIn("/demo/static/css/base.css", markup)
+            self.assertNotIn("/demo/images/", markup)
+
     def test_home_shows_the_collection_dashboard(self):
         response = self.client.get("/")
         self.assertEqual(response.status_code, 200)
