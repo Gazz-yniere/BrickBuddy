@@ -18,24 +18,25 @@ h1, h2, h3, p { margin-top: 0; }
 
 /* La barre latérale est fixée à gauche, le contenu est décalé de sa largeur. */
 .app-shell { min-height: 100vh; }
-.sidebar { position: fixed; inset: 0 auto 0 0; z-index: 3; display: flex; width: 244px; min-height: 100vh; flex-direction: column; padding: 27px 17px 18px; border-right: 1px solid var(--shell-line); background: var(--shell-bg); }
+.sidebar { position: fixed; inset: 0 auto 0 0; z-index: 3; display: flex; width: 244px; min-height: 100vh; flex-direction: column; padding: 27px 17px 18px; border-right: 1px solid var(--line); background: var(--surface); }
 .main-nav { display: grid; gap: 6px; }
-.nav-link { display: flex; min-height: 43px; align-items: center; gap: 12px; padding: 0 11px; border: 1px solid transparent; border-radius: 9px; color: var(--muted); font-size: 12px; font-weight: 600; transition: .15s ease; }
+.nav-link { display: flex; min-height: 43px; align-items: center; gap: 12px; padding: 0 11px; border: 1px solid transparent; border-radius: var(--pill); color: var(--muted); font-size: var(--fs-12); font-weight: 600; transition: color .15s ease, background-color .15s ease; }
 
 /* Bas du menu : paramètres puis déconnexion, toujours visibles. */
-.sidebar-bottom { display: grid; gap: 8px; margin-top: auto; padding-top: 14px; border-top: 1px solid var(--shell-line); }
-.logout-button { width: 100%; min-height: 42px; border: 1px solid var(--tile-line); border-radius: 9px; color: var(--muted-strong); background: var(--tile); font-size: 12px; font-weight: 700; transition: .15s ease; }
+.sidebar-bottom { display: grid; gap: 8px; margin-top: auto; padding-top: 14px; border-top: 1px solid var(--line); }
+.logout-button { width: 100%; min-height: var(--btn-h); padding: 0 14px; border: 1px solid var(--line); border-radius: var(--pill); color: var(--muted); background: var(--surface-2); font-size: var(--fs-12); font-weight: 700; transition: color .15s ease, background-color .15s ease, border-color .15s ease; }
 
 .main-area { min-height: 100vh; margin-left: 244px; padding: 0 39px; }
-.topbar { display: flex; width: 100%; max-width: 1300px; min-height: 82px; align-items: center; justify-content: space-between; gap: 16px; margin: 0 auto; padding: 18px 0 12px; border-bottom: 1px solid var(--shell-line); }
+/* Colonne centrale : 90 % de la largeur (5 % de marge de chaque côté),
+   sans jamais descendre sous 1300px ni déborder de la zone principale. */
+.topbar { display: flex; width: min(100%, max(1300px, 90%)); min-height: 82px; align-items: center; justify-content: space-between; gap: 16px; margin: 0 auto; padding: 18px 0 12px; border-bottom: 1px solid var(--line); }
 .topbar-intro { display: grid; flex: 1 1 auto; min-width: 0; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 16px; row-gap: 5px; }
-.topbar-intro h1 { grid-column: 1; grid-row: 1; margin: 0; color: var(--purple); font: 700 24px/1.15 var(--font-display); letter-spacing: -.9px; }
-.topbar-intro h1::before { content: "✦"; padding-right: 9px; color: var(--purple-strong); font-size: 14px; vertical-align: 2px; }
-.topbar-intro p { grid-column: 1; grid-row: 2; margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.topbar-intro h1 { grid-column: 1; grid-row: 1; margin: 0; color: var(--ink); font: 700 var(--fs-22)/1.15 var(--font-display); letter-spacing: -.9px; }
+.topbar-intro p { grid-column: 1; grid-row: 2; margin: 0; color: var(--muted); font-size: var(--fs-12); line-height: 1.5; }
 .topbar-intro .missing-total { grid-column: 2; grid-row: 1 / span 2; justify-items: end; text-align: right; }
 .topbar-intro .stats-row { grid-column: 2; grid-row: 1 / span 2; width: auto; flex-wrap: nowrap; justify-content: flex-end; }
 .topbar-intro .stats-row .inv-stats { flex: 0 1 420px; }
 .topbar-intro .stats-row .stat-tile-note { flex: 0 1 220px; }
-.content-area { max-width: 1300px; margin: 0 auto; padding: 31px 0 30px; }
+.content-area { width: min(100%, max(1300px, 90%)); margin: 0 auto; padding: 31px 0 30px; }
 
-.footer { display: flex; width: 100%; max-width: 1300px; min-height: 54px; align-items: center; gap: 9px; margin: 0 auto; border-top: 1px solid var(--shell-line); color: var(--muted); font-size: 12px; }
+.footer { display: flex; width: min(100%, max(1300px, 90%)); min-height: 54px; align-items: center; gap: 9px; margin: 0 auto; border-top: 1px solid var(--line); color: var(--muted); font-size: var(--fs-12); }

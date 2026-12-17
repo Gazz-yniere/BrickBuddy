@@ -7,7 +7,7 @@
       <label class="sr-only" for="verify-set-num">Référence du set LEGO</label>
       <input id="verify-set-num" name="set_num" placeholder="Ex. 10312" value="{{ set_num }}" required>
       <input type="hidden" name="sets" value="{{ '1' if include_sets else '0' }}">
-      <button class="button button-primary" type="submit">Vérifier <span>→</span></button>
+      <button class="button button-primary" type="submit">Vérifier <span class="button-glyph mdi mdi-arrow-right" aria-hidden="true"></span></button>
     </form>
   </div>
 
@@ -16,7 +16,7 @@
   {% endif %}
 
   {% if checked %}
-    {% set origin_tone = {'sets': 'var(--chart-teal)', 'stock': 'var(--found-color)', 'buy': 'var(--missing-color)'} %}
+    {% set origin_tone = {'sets': 'var(--chart-teal)', 'stock': 'var(--ok)', 'buy': 'var(--accent)'} %}
     <div class="verify-results">
       {# Filtres de la liste : un seul jeu de boutons radio pour les deux variantes. #}
       <div class="verify-filter-inputs">
@@ -52,7 +52,7 @@
         {% set color_hex = row.color_name|lego_color_hex %}
         <article class="piece-card verify-piece is-{{ origin.key }}" data-part="{{ row.part_num }}" data-color="{{ row.color_id }}" data-stock="{{ row.stock }}" data-sets="{{ row.in_sets }}" data-to-buy="{{ row.to_buy }}" data-origin="{{ origin.key }}">
           <div class="part-image-wrap">
-            {% if row.image_url %}<img class="part-image" src="{{ row.image_url|local_image_url }}" alt="{{ row.part_name }}" loading="lazy">{% else %}<div class="part-image part-placeholder">▦</div>{% endif %}
+            {% if row.image_url %}<img class="part-image" src="{{ row.image_url|local_image_url }}" alt="{{ row.part_name }}" loading="lazy">{% else %}<div class="part-image part-placeholder mdi mdi-package-variant" aria-hidden="true"></div>{% endif %}
             <span class="part-image-label">{{ row.part_name }}</span>
           </div>
           <div class="piece-card-heading">
@@ -97,7 +97,7 @@
         {% if current_summary.needed %}
         <section class="verify-analysis" aria-label="Analyse du set {{ set_num }}">
           <article class="verify-panel verify-panel-state" data-charts>
-            <h2><span class="verify-panel-icon" aria-hidden="true">▤</span>État de la vérification</h2>
+            <h2><span class="verify-panel-icon mdi mdi-clipboard-list-outline" aria-hidden="true"></span>État de la vérification</h2>
             <div class="dash-chart-wrap dash-chart-wrap-donut verify-donut">
               <div class="dash-chart" data-chart="pieces" role="img" aria-label="{{ current_summary.owned_pct }} % des pièces déjà là : {{ current_summary.from_stock }} en vrac{% if showing_sets %}, {{ current_summary.from_sets }} dans tes sets{% endif %}, {{ current_summary.to_buy }} à acheter"></div>
               <span class="dash-chart-center"><strong>{{ current_summary.owned_pct }} %</strong><small>{{ owned }} / {{ current_summary.needed }} pièces</small></span>
@@ -107,7 +107,7 @@
           </article>
 
           <article class="verify-panel verify-panel-origin">
-            <h2><span class="verify-panel-icon" aria-hidden="true">▦</span>Origine des pièces</h2>
+            <h2><span class="verify-panel-icon mdi mdi-package-variant" aria-hidden="true"></span>Origine des pièces</h2>
             <div class="verify-stack" role="img" aria-label="Vrac {{ current_summary.stock_pct }} %{% if showing_sets %}, dans tes sets {{ current_summary.sets_pct }} %{% endif %}, manquant {{ current_summary.missing_pct }} %">
               {% if current_summary.from_stock %}<span class="is-stock" style="flex-grow: {{ current_summary.from_stock }}"></span>{% endif %}
               {% if current_summary.from_sets %}<span class="is-sets" style="flex-grow: {{ current_summary.from_sets }}"></span>{% endif %}
@@ -157,7 +157,7 @@
 
         <section class="verify-result">
           <div class="verify-bandeau">
-            {% if set_info and set_info.set_img_url %}<img class="verify-set-img" src="{{ set_info.set_img_url|local_image_url }}" alt="Image du set {{ set_num }}">{% else %}<span class="verify-set-img-placeholder" aria-hidden="true">🧱</span>{% endif %}
+            {% if set_info and set_info.set_img_url %}<img class="verify-set-img" src="{{ set_info.set_img_url|local_image_url }}" alt="Image du set {{ set_num }}">{% else %}<span class="verify-set-img-placeholder mdi mdi-package-variant" aria-hidden="true"></span>{% endif %}
             <div class="verify-set-copy">
               <h2>{{ set_info.name if set_info else set_num }}</h2>
               <span>Réf. {{ set_num }}{% if set_info and set_info.year %} · {{ set_info.year }}{% endif %}{% if current_summary.needed %} · {{ current_summary.needed }} pièces{% endif %}{% if current_rows %} · {{ current_rows|length }} références{% endif %}</span>
@@ -182,7 +182,7 @@
                     <button class="button button-outline" type="submit">Relever les prix de ce set</button>
                   </form>
                   {% endif %}
-                  {% if not current_summary.complete %}<a class="button button-primary" href="https://www.bricklink.com/v2/catalog/catalogitem.page?S={{ set_num }}" target="_blank" rel="noopener noreferrer">Voir sur BrickLink <span aria-hidden="true">↗</span></a>{% endif %}
+                  {% if not current_summary.complete %}<a class="button button-primary" href="https://www.bricklink.com/v2/catalog/catalogitem.page?S={{ set_num }}" target="_blank" rel="noopener noreferrer">Voir sur BrickLink <span class="button-glyph mdi mdi-open-in-new" aria-hidden="true"></span></a>{% endif %}
                 </div>
               </div>
             </aside>
@@ -230,7 +230,7 @@
                     <strong>{{ origin.pieces }}</strong><span>pièce{{ 's' if origin.pieces != 1 else '' }}</span>
                     {% if origin.key == 'buy' and show_prices and current_purchase.priced_references %}<span class="verify-origin-price" title="Prix connus pour {{ current_purchase.priced_references }} / {{ current_purchase.references }} références">· {{ 'au moins ' if current_purchase.priced_references < current_purchase.references }}{{ ('%.2f'|format(current_purchase.amount))|replace('.', ',') }} €</span>{% endif %}
                   </span>
-                  <span class="color-group-chevron" aria-hidden="true"></span>
+                  <span class="color-group-chevron mdi mdi-chevron-down" aria-hidden="true"></span>
                 </summary>
                 <div class="parts-grid">
                   {% for row in origin.rows %}{{ piece_tile(row, origin, show_prices) }}{% endfor %}
@@ -244,16 +244,16 @@
               <form action="{{ url_for('take_stock_for_set', set_id=existing_set_id) }}" method="post">
                 <input type="hidden" name="return_to" value="verify">
                 <input type="hidden" name="sets" value="{{ '1' if showing_sets else '0' }}">
-                <button class="button button-primary" type="submit">Prendre le vrac <span>→</span></button>
+                <button class="button button-primary" type="submit">Prendre le vrac <span class="button-glyph mdi mdi-arrow-right" aria-hidden="true"></span></button>
               </form>
-              <a class="button button-outline" href="{{ url_for('pieces_page') }}">Voir les sets à réunir <span>→</span></a>
+              <a class="button button-outline" href="{{ url_for('pieces_page') }}">Voir les sets à réunir <span class="button-glyph mdi mdi-arrow-right" aria-hidden="true"></span></a>
             {% else %}
               <form action="{{ url_for('add_set') }}" method="post">
                 <input type="hidden" name="set_num" value="{{ set_num }}">
                 <input type="hidden" name="title" value="{{ set_info.name if set_info else '' }}">
                 <input type="hidden" name="theme_name" value="">
                 <input type="hidden" name="return_to" value="pieces">
-                <button class="button button-primary" type="submit">Ajouter aux sets à réunir <span>→</span></button>
+                <button class="button button-primary" type="submit">Ajouter aux sets à réunir <span class="button-glyph mdi mdi-arrow-right" aria-hidden="true"></span></button>
               </form>
               <p class="verify-note">Une fois le set ajouté, retrouve ses pièces dans « Pièces à réunir » et utilise le bouton « Prendre dans le vrac » sur chaque pièce disponible.</p>
             {% endif %}

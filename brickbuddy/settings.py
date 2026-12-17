@@ -4,9 +4,16 @@ from . import db
 import os
 
 # Options modifiables sur l'écran « Paramètres » ; l'ordre est celui du formulaire.
-SETTING_FIELDS = ("REBRICKABLE_API_KEY", "BRICKOWL_API_KEY", "SHOW_PRICES")
+SETTING_FIELDS = (
+    "REBRICKABLE_API_KEY",
+    "BRICKOWL_API_KEY",
+    "BRICKBUDDY_API_TOKEN",
+    "SHOW_PRICES",
+)
 # Une clé est un secret : elle ne sort jamais dans un journal ni dans un message.
-SECRET_FIELDS = frozenset({"REBRICKABLE_API_KEY", "BRICKOWL_API_KEY"})
+SECRET_FIELDS = frozenset(
+    {"REBRICKABLE_API_KEY", "BRICKOWL_API_KEY", "BRICKBUDDY_API_TOKEN"}
+)
 # Un case-à-coche décide seul : « décoché » veut dire « désactivé », pas « revenir au .env ».
 BOOL_FIELDS = frozenset({"SHOW_PRICES"})
 TRUE_WORDS = {"1", "true", "yes", "on"}

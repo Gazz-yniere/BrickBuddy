@@ -60,7 +60,7 @@ class InventaireTests(SuiteTests):
         self.assertIn(b"Mon inventaire", page.data)
         self.assertIn(b"Red", page.data)
         self.assertIn(b"Brique 2 x 4", page.data)
-        self.assertIn(b"R\xc3\xa9f. 3001", page.data)
+        self.assertIn(b">3001</strong>", page.data)
         self.assertIn(b"\xc3\x974", page.data)
         self.assertNotIn(b'class="inventory-set', page.data)
 
@@ -89,9 +89,9 @@ class InventaireTests(SuiteTests):
         for spelling in ("Rouge", "Red", "rouge"):
             filtered = self.client.get(f"/inventaire?color={spelling}").get_data(as_text=True)
             self.assertEqual(filtered.count('class="color-card inventory-color"'), 1)
-            self.assertIn("Réf. 3001", filtered)
-            self.assertIn("Réf. 3002", filtered)
-            self.assertNotIn("Réf. 3003", filtered)
+            self.assertIn(">3001</strong>", filtered)
+            self.assertIn(">3002</strong>", filtered)
+            self.assertNotIn(">3003</strong>", filtered)
 
         # Le menu des couleurs ne propose qu'une ligne par couleur : le texte est le nom
         # officiel en anglais, la valeur envoyée au serveur est ce même nom.
@@ -201,7 +201,7 @@ class InventaireTests(SuiteTests):
         page = self.client.get("/manquantes")
         self.assertEqual(page.status_code, 200)
         self.assertIn(b'class="parts-grid"', page.data)
-        self.assertIn(b'class="piece-card"', page.data)
+        self.assertIn(b'class="part-tile piece-card"', page.data)
         self.assertIn(b"BrickLink XML", page.data)
         self.assertIn(b"BrickOwl CSV", page.data)
         self.assertNotIn(b'name="missing_quantity"', page.data)
@@ -357,6 +357,17 @@ class InventaireTests(SuiteTests):
             [(row["part_num"], row["quantity"], row["missing_quantity"]) for row in rows],
             [("3001", 3, 2)],
         )
+
+    def test_inventory_part_attributes_escape_hostile_references(self):
+        # Une référence contenant guillemets et balises ne doit pas pouvoir
+        # fermer les attributs data- de la carte d'inventaire : chaque valeur
+        # passe par le filtre `attr` (html.escape, str natif), les guillemets
+        # littéraux de la concaténation restent intacts.
+        self.add_stock_part('30"1<x>', color_id=4, quantity=1, part_name='Br "x" <script>')
+        page = self.client.get("/inventaire").get_data(as_text=True)
+        self.assertIn('data-part="30&quot;1&lt;x&gt;"', page)
+        self.assertNotIn('data-part="30"1', page)
+        self.assertNotIn("<script>", page)
 
     def test_stock_parts_can_be_added_incremented_and_deleted(self):
         row = self.add_stock_part("3001", color_id=4, quantity=5, part_name="Brique 2 x 4")

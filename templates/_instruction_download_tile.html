@@ -9,13 +9,13 @@
     {% if instruction.image %}
       <img src="{{ instruction.image }}" alt="Couverture de la notice {{ number }}" loading="lazy" referrerpolicy="no-referrer">
     {% else %}
-      <span class="instruction-cover-empty" aria-hidden="true">▤</span>
+      <span class="instruction-cover-empty mdi mdi-book-open-page-variant" aria-hidden="true"></span>
     {% endif %}
   </div>
   <h3 class="instruction-card-title">{{ instruction.title or 'Notice LEGO ' ~ number }}</h3>
   <p class="instruction-card-file">{{ instruction.url.split('/')[-1] }}</p>
   <div class="instruction-card-actions">
-    <a class="button button-outline" href="{{ instruction.url }}" target="_blank" rel="noopener noreferrer">Ouvrir ↗</a>
+    <a class="button button-outline" href="{{ instruction.url }}" target="_blank" rel="noopener noreferrer">Ouvrir <span class="button-glyph mdi mdi-open-in-new" aria-hidden="true"></span></a>
     <form class="instruction-download-form" action="{{ url_for('download_instruction', set_id=set.id) }}" method="post">
       <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
       <input type="hidden" name="url" value="{{ instruction.url }}">

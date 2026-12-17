@@ -1,12 +1,10 @@
-<article class="inventory-part-card" data-part="{{ part.part_num }}" data-color="{{ part.color_id }}" data-total="{{ part.total }}" data-stock="{{ part.stock_qty }}" data-sets="{{ part.set_qty }}" data-reserved="{{ part.reserved_qty }}" data-origin="{{ part.origin }}">
-  <div class="part-image-wrap">
-    {% if part.image_url %}<img class="part-image" src="{{ part.image_url|local_image_url }}" alt="{{ part.part_name }}" loading="lazy">{% else %}<div class="part-image part-placeholder">▦</div>{% endif %}
-    <span class="part-image-label">{{ part.part_name }}</span>
-  </div>
-  <div class="piece-card-heading">
-    <strong>Réf. {{ part.part_num }}</strong>
-    <span class="inventory-part-quantity">×{{ part.total }}</span>
-  </div>
+{% import "_part_tile.html" as tile %}
+{# Tuile de l'inventaire : le squelette partagé des tuiles de pièces (charte
+   graphique), avec ses lignes d'emplacements (sets / vrac / réservé / prix). #}
+{% set heading %}<strong>{{ part.part_num }}</strong><span class="inventory-part-quantity">×{{ part.total }}</span>{% endset %}
+{# attrs passe ensuite par |safe dans _part_tile : chaque valeur est échappée
+   avant concaténation pour qu'aucune ne puisse fermer un attribut. #}
+{% call tile.part_tile(part, 'inventory-part-card', heading=heading, attrs='data-part="' ~ part.part_num|attr ~ '" data-color="' ~ part.color_id|attr ~ '" data-total="' ~ part.total|attr ~ '" data-stock="' ~ part.stock_qty|attr ~ '" data-sets="' ~ part.set_qty|attr ~ '" data-reserved="' ~ part.reserved_qty|attr ~ '" data-origin="' ~ part.origin|attr ~ '"') %}
   <div class="part-alloc">
     {% if part.set_count > 0 %}
       <div class="alloc-row alloc-sets">
@@ -29,4 +27,4 @@
     {% endif %}
   </div>
   {% if part.item_type == 'minifig' %}{{ minifig_ui.render(part.part_num, minifig_parts) }}{% endif %}
-</article>
+{% endcall %}

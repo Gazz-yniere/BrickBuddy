@@ -4,7 +4,18 @@ from .flask_app import app
 from flask import g, request
 from pathlib import Path
 import hashlib
+import html
 import threading
+
+
+@app.template_filter("attr")
+def attr_escape(value):
+    """Échappe une valeur destinée à un attribut HTML construit par
+    concaténation puis passé à `|safe` dans `_part_tile.html`. `html.escape`
+    renvoie un `str` natif : contrairement à `|e` (qui renvoie un `Markup`),
+    il ne propage pas l'échappement aux guillemets littéraux de la
+    concaténation, et aucun caractère externe ne peut fermer un attribut."""
+    return html.escape(str(value), quote=True)
 
 _asset_versions = {}
 

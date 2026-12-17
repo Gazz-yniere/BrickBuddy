@@ -4,32 +4,31 @@
    critical.css : cette feuille n'ajoute que ce qui les habille.
    ============================================================ */
 
-.brand { display: flex; align-items: center; gap: 10px; padding: 0 9px; font: 700 20px var(--font-display); letter-spacing: -.8px; }
-.brand-mark { display: grid; width: 34px; height: 34px; flex: 0 0 34px; place-items: center; border-radius: 11px; color: var(--white-bg); background: var(--purple-strong); box-shadow: 0 5px 16px var(--purple-shadow); font: 700 18px var(--font-display); }
-.brand-mark.small { width: 23px; height: 23px; flex-basis: 23px; border-radius: 7px; font-size: 12px; }
-.brand-light { color: var(--purple); }
+.brand { display: flex; align-items: center; gap: 10px; padding: 0 9px; font: 700 var(--fs-22) var(--font-display); letter-spacing: -.8px; }
+.brand-mark { display: grid; width: 34px; height: 34px; flex: 0 0 34px; place-items: center; border-radius: var(--radius); color: var(--bg); background: var(--accent); font: 700 var(--fs-18) var(--font-display); }
+.brand-mark.small { width: 23px; height: 23px; flex-basis: 23px; border-radius: var(--radius); font-size: var(--fs-12); }
+.brand-light { color: var(--accent); }
 /* Bouton burger : inutile sur grand écran, la barre latérale reste visible. */
 .nav-toggle { display: none; }
 
 /* Le menu commence sous la marque : sans cet écart, la première ligne colle au logo. */
 .main-nav { margin-top: 22px; }
 
-.nav-icon { display: grid; width: 20px; place-items: center; color: var(--muted); font-size: 16px; }
-.nav-count { display: grid; min-width: 20px; height: 20px; place-items: center; margin-left: auto; padding: 0 5px; border-radius: 6px; background: var(--hover-bg); color: var(--muted-strong); font-size: 11px; }
-.nav-count-alert { color: var(--warn-ink); background: var(--warn-bg); }
-.nav-link:hover { color: var(--ink); background: var(--hover-bg); }
-.nav-link.active { border-color: var(--accent-active-line); color: var(--accent-ink); background: var(--accent-bg); }
-.nav-link.active .nav-icon { color: var(--purple); }
+.nav-icon { display: grid; width: 20px; place-items: center; color: var(--muted); }
+.nav-count { display: grid; min-width: 20px; height: 20px; place-items: center; margin-left: auto; padding: 0 5px; border-radius: var(--pill); background: var(--surface-2); color: var(--muted); font-size: var(--fs-11); }
+.nav-count-alert { color: var(--accent); background: var(--accent-soft); }
+.nav-link:hover { color: var(--ink); background: var(--surface-2); }
+.nav-link.active { border-color: var(--accent-line); color: var(--accent); background: var(--accent-soft); }
+.nav-link.active .nav-icon { color: var(--accent); }
 
 /* Le compteur d'un écran reste à droite, la déconnexion reste pleine largeur. */
 .sidebar-bottom .nav-link { min-height: 38px; }
 .sidebar-bottom form { margin: 0; }
-.logout-button:hover { border-color: var(--accent-hover-line); color: var(--accent-ink); background: var(--accent-bg); }
+.logout-button:hover { border-color: var(--accent-line-strong); color: var(--accent); background: var(--accent-soft); }
 
-.topbar-actions { display: flex; align-items: center; gap: 16px; }
+.topbar-actions { display: flex; align-items: center; gap: 6px; }
 .topbar-actions:empty { display: none; }
 .page-actions { display: flex; margin-bottom: 18px; }
-.topbar-intro .missing-total strong { font-size: 20px; }
-.eyebrow { color: var(--purple); font-size: 12px; font-weight: 800; letter-spacing: 1.55px; }
+.topbar-intro .missing-total strong { font-size: var(--fs-22); }
 
 .footer > span:last-child { margin-left: auto; }

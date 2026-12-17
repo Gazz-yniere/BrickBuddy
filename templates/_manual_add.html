@@ -1,5 +1,5 @@
 <details class="manual-add">
-  <summary>＋ Ajouter des pièces manuellement</summary>
+  <summary><span class="button-glyph mdi mdi-plus" aria-hidden="true"></span> Ajouter des pièces manuellement</summary>
   <form action="{{ url_for('add_part', set_id=set.id) }}" method="post" class="manual-form">
     <input type="hidden" name="return_to" value="{{ return_to }}">
     <label>Réf. pièce<input name="part_num" placeholder="3001" required></label>

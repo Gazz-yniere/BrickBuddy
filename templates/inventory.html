@@ -39,33 +39,33 @@
     </div>
 
   <details class="toolbar-card filters-panel" data-group-key="filters">
-    <summary>Filtres <span class="collection-set-chevron" aria-hidden="true"></span></summary>
+    <summary>Filtres <span class="collection-set-chevron mdi mdi-chevron-down" aria-hidden="true"></span></summary>
     <form class="filter-form" method="get" action="{{ url_for('inventory_page') }}">
-      <label class="search-box"><span>⌕</span><input name="q" value="{{ search }}" placeholder="Chercher une pièce, un set, une couleur..." aria-label="Rechercher dans l'inventaire"></label>
+      <label class="search-box"><span class="mdi mdi-magnify" aria-hidden="true"></span><input name="q" value="{{ search }}" placeholder="Chercher une pièce, un set, une couleur..." aria-label="Rechercher dans l'inventaire"></label>
       <label class="select-label"><span>Couleur</span><select name="color"><option value="">Toutes les couleurs</option>{% for color in colors %}<option value="{{ color.value }}" {{ 'selected' if color_filter == color.value else '' }}>{{ color.label }}</option>{% endfor %}</select></label>
+      <label class="select-label"><span>Trier par</span><select name="sort"><option value="color" {{ 'selected' if sort_by == 'color' else '' }}>Couleur</option><option value="type" {{ 'selected' if sort_by == 'type' else '' }}>Type</option></select></label>
       <span class="origin-chips">
         <span class="chip-label">Origine</span>
-        <a href="{{ url_for('inventory_page', q=search or '', color=color_filter or '', origin='all') }}" class="origin-chip {{ 'is-active' if origin_filter == 'all' else '' }}" data-dynamic>Tout</a>
-        <a href="{{ url_for('inventory_page', q=search or '', color=color_filter or '', origin='stock') }}" class="origin-chip {{ 'is-active' if origin_filter == 'stock' else '' }}" data-dynamic>En vrac</a>
-        <a href="{{ url_for('inventory_page', q=search or '', color=color_filter or '', origin='sets') }}" class="origin-chip {{ 'is-active' if origin_filter == 'sets' else '' }}" data-dynamic>Dans un set</a>
-        <a href="{{ url_for('inventory_page', q=search or '', color=color_filter or '', origin='reserved') }}" class="origin-chip {{ 'is-active' if origin_filter == 'reserved' else '' }}" data-dynamic>Réservé</a>
-        <a href="{{ url_for('inventory_page', q=search or '', color=color_filter or '', origin='mixed') }}" class="origin-chip {{ 'is-active' if origin_filter == 'mixed' else '' }}" data-dynamic>Mixte</a>
+        <a href="{{ url_for('inventory_page', q=search or '', color=color_filter or '', sort=sort_by, origin='all') }}" class="origin-chip {{ 'is-active' if origin_filter == 'all' else '' }}" data-dynamic>Tout</a>
+        <a href="{{ url_for('inventory_page', q=search or '', color=color_filter or '', sort=sort_by, origin='stock') }}" class="origin-chip {{ 'is-active' if origin_filter == 'stock' else '' }}" data-dynamic>En vrac</a>
+        <a href="{{ url_for('inventory_page', q=search or '', color=color_filter or '', sort=sort_by, origin='sets') }}" class="origin-chip {{ 'is-active' if origin_filter == 'sets' else '' }}" data-dynamic>Dans un set</a>
+        <a href="{{ url_for('inventory_page', q=search or '', color=color_filter or '', sort=sort_by, origin='reserved') }}" class="origin-chip {{ 'is-active' if origin_filter == 'reserved' else '' }}" data-dynamic>Réservé</a>
+        <a href="{{ url_for('inventory_page', q=search or '', color=color_filter or '', sort=sort_by, origin='mixed') }}" class="origin-chip {{ 'is-active' if origin_filter == 'mixed' else '' }}" data-dynamic>Mixte</a>
       </span>
     </form>
   </details>
 
   {% if groups %}
-    <div class="results-heading" data-part-count="{{ part_count }}" data-color-count="{{ groups|length }}" data-total-quantity="{{ total_quantity }}"><h2>Inventaire <span data-part-count-label>{{ part_count }} références</span></h2><span data-color-summary>{{ groups|length }} couleur{{ 's' if groups|length != 1 else '' }} · <span data-total-quantity-label>{{ total_quantity }}</span> pièces</span></div>
+    <div class="results-heading" data-part-count="{{ part_count }}" data-color-count="{{ groups|length }}" data-total-quantity="{{ total_quantity }}"><h2>Inventaire <span data-part-count-label>{{ part_count }} références</span></h2><span data-color-summary data-group-word="{{ 'type' if sort_by == 'type' else 'couleur' }}">{{ groups|length }} {{ 'type' if sort_by == 'type' else 'couleur' }}{{ 's' if groups|length != 1 else '' }} · <span data-total-quantity-label>{{ total_quantity }}</span> pièces</span></div>
     <p class="origin-legend"><strong>En vrac</strong> = pièces détachées disponibles · <strong>Dans un set</strong> = rangées dans un set de ta collection · <strong>Réservé · XXXXX-X</strong> = mises de côté pour un set encore à réunir</p>
     <div class="inventory-colors">
       {% for group in groups %}
-        {% set color_hex = group.name|lego_color_hex %}
-        <details class="color-card inventory-color" open>
-          <summary class="color-header"{% if color_hex %} style="--brick: {{ color_hex }}"{% endif %}>
-            <span class="color-swatch {{ 'swatch-' ~ group.name|lower|replace(' ', '-') }}" title="{{ group.name }}"></span>
+        <details class="color-card inventory-color" data-group-key="{{ group.name }}" open>
+          <summary class="color-header"{% if group.hex %} style="--brick: {{ group.hex }}"{% endif %}>
+            {% if group.glyph %}<span class="group-glyph mdi mdi-{{ group.glyph }}" aria-hidden="true"></span>{% else %}<span class="color-swatch {{ 'swatch-' ~ group.name|lower|replace(' ', '-') }}" title="{{ group.name }}"></span>{% endif %}
             <div class="color-heading"><h3>{{ group.name }}</h3><span>{{ group.parts|length }} référence{{ 's' if group.parts|length != 1 else '' }}</span></div>
             <span class="color-totals"><strong>{{ group.quantity }}</strong><span>pièces</span></span>
-            <span class="color-group-chevron" aria-hidden="true"></span>
+            <span class="color-group-chevron mdi mdi-chevron-down" aria-hidden="true"></span>
           </summary>
           <div class="inventory-parts">
             {% for part in group.parts %}
@@ -76,6 +76,6 @@
       {% endfor %}
     </div>
   {% else %}
-    <section class="empty-state"><div class="empty-emoji">📦</div><h2>{% if search or color_filter or origin_filter != 'all' %}Aucune pièce trouvée{% else %}Ton inventaire est vide{% endif %}</h2><p>{% if search or color_filter or origin_filter != 'all' %}Essaie un autre mot, une autre couleur ou une autre origine.{% else %}Quand tu marques des pièces comme trouvées dans « Mes sets », elles apparaissent ici.{% endif %}</p><a class="button button-primary" href="{{ url_for('sets_page') }}">Voir Mes sets <span>→</span></a></section>
+    <section class="empty-state"><div class="empty-emoji">📦</div><h2>{% if search or color_filter or origin_filter != 'all' %}Aucune pièce trouvée{% else %}Ton inventaire est vide{% endif %}</h2><p>{% if search or color_filter or origin_filter != 'all' %}Essaie un autre mot, une autre couleur ou une autre origine.{% else %}Quand tu marques des pièces comme trouvées dans « Mes sets », elles apparaissent ici.{% endif %}</p><a class="button button-primary" href="{{ url_for('sets_page') }}">Voir Mes sets <span class="button-glyph mdi mdi-arrow-right" aria-hidden="true"></span></a></section>
   {% endif %}
 {% endblock %}

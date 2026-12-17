@@ -1,4 +1,6 @@
 """Sets : ajout, collecte, duplication, vente, suppression."""
+from .. import bags
+from .. import bricklink
 from .. import db
 from .. import inventory
 from .. import prices
@@ -24,6 +26,8 @@ def add_set():
     year = None
     parts = []
     theme_warning = ""
+    import_source = ""
+    import_warning = ""
     if settings.setting_value("REBRICKABLE_API_KEY"):
         try:
             set_info, parts = rebrickable.fetch_set_inventory(set_num)
@@ -43,6 +47,13 @@ def add_set():
             return redirect(url_for(destination))
     else:
         title = title or f"Set {set_num}"
+        # Sans clé Rebrickable, BrickLink reprend le relais : c'est la même
+        # base que BrickLink Studio, et elle ne demande aucune clé.
+        try:
+            parts = bricklink.fetch_set_items(set_num)
+            import_source = "BrickLink"
+        except (RuntimeError, ValueError) as error:
+            import_warning = str(error)
 
     minifig_rows = []
     if settings.setting_value("REBRICKABLE_API_KEY"):
@@ -97,8 +108,17 @@ def add_set():
                 all_parts_found=all_parts_found,
             )
 
+    # Les sachets sont interrogés pour chaque set ajouté, avec ou sans clé :
+    # un set absent de Bricks Per Bag n'est pas une erreur, sa liste de
+    # sachets reste simplement vide et la carte n'affiche aucune pastille.
+    try:
+        bags.refresh_set_bags(set_num)
+    except (RuntimeError, ValueError):
+        pass
+
     if parts:
-        message = f"{title} ajouté avec {len(parts)} références de pièces importées."
+        message = f"{title} ajouté avec {len(parts)} références de pièces importées"
+        message += f" depuis {import_source}." if import_source else "."
         if all_parts_found:
             message += " Toutes les pièces sont marquées comme trouvées."
         flash(message, "success")
@@ -111,6 +131,8 @@ def add_set():
             + ".",
             "success",
         )
+    if import_warning:
+        flash(import_warning, "error")
     if theme_warning:
         flash(theme_warning, "error")
     return redirect(url_for(destination))
@@ -383,7 +405,8 @@ def add_part(set_id):
             raise ValueError
     except ValueError:
         flash("Vérifiez la référence, la couleur et la quantité de la pièce.", "error")
-        return redirect(url_for(_set_return_endpoint()))
+        endpoint, extra = _set_return_endpoint(set_id)
+        return redirect(url_for(endpoint, **extra))
 
     with db.database() as connection:
         set_row = connection.execute(
@@ -391,7 +414,8 @@ def add_part(set_id):
         ).fetchone()
         if not set_row:
             flash("Ce set n'existe plus.", "error")
-            return redirect(url_for(_set_return_endpoint()))
+            endpoint, extra = _set_return_endpoint(set_id)
+            return redirect(url_for(endpoint, **extra))
         missing_quantity = 0 if set_row["all_parts_found"] else quantity
         connection.execute(
             """
@@ -415,15 +439,18 @@ def add_part(set_id):
             ),
         )
     flash(f"Pièce {part_num} ajoutée.", "success")
-    return redirect(url_for(_set_return_endpoint()))
+    endpoint, extra = _set_return_endpoint(set_id)
+    return redirect(url_for(endpoint, **extra))
 
 
 
-def _set_return_endpoint():
-    return {
-        "pieces": "pieces_page",
-        "sets": "sets_page",
-    }.get(request.form.get("return_to"), "pieces_page")
+def _set_return_endpoint(set_id=None):
+    return_to = request.form.get("return_to")
+    if return_to == "set":
+        # La pièce vient d'être saisie depuis la fiche du set : on y revient.
+        return "set_page", {"set_id": set_id}
+    endpoint = {"pieces": "pieces_page", "sets": "sets_page"}.get(return_to, "pieces_page")
+    return endpoint, {}
 
 
 def _delete_untracked_set(connection, set_id):

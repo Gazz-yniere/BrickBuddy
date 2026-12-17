@@ -122,6 +122,23 @@ document.addEventListener("submit", (event) => {
   dialog.showModal();
 });
 
+// « Aucun sachet pour ce set » : la relève qui ne trouve rien redirige vers
+// la page reçue avec ?sachets=absents ; la popin d'info le dit, et le
+// paramètre est retiré pour qu'un rechargement ne la rouvre pas.
+function maybeOpenBagsInfo() {
+  const target = new URL(window.location.href);
+  if (target.searchParams.get("sachets") !== "absents") {
+    return;
+  }
+  target.searchParams.delete("sachets");
+  window.history.replaceState(window.history.state, "", target.toString());
+  const dialog = document.querySelector("#info-dialog");
+  if (dialog instanceof HTMLDialogElement) {
+    dialog.showModal();
+  }
+}
+maybeOpenBagsInfo();
+
 /* Mise à jour sans rechargement : par défaut, toute écriture et tout filtre est
    envoyé en fetch, la page réponse remplace la zone de résultats. Le serveur
    garde sa réponse HTML habituelle, aucun protocole nouveau n'est nécessaire.
@@ -193,6 +210,7 @@ async function updatePageFrom(form) {
     return false;
   }
   replaceLocation(response.url);
+  maybeOpenBagsInfo();
   return true;
 }
 
@@ -348,66 +366,9 @@ document.addEventListener("click", (event) => {
 });
 document.addEventListener("page-updated", closeMobileNav);
 
-// Menu « ⋯ » d'un set : ouvert au clic, un seul à la fois, fermé par Échap,
-// par un clic ailleurs ou par le remplacement de la page. Le bouton est dans
-// le <summary> de la carte : preventDefault évite de déplier la carte.
-function closeSetMenus(except) {
-  document.querySelectorAll("[data-set-menu]:not([hidden])").forEach((panel) => {
-    if (panel === except) {
-      return;
-    }
-    panel.hidden = true;
-    document
-      .querySelector(`[data-set-menu-toggle][aria-controls="${panel.id}"]`)
-      ?.setAttribute("aria-expanded", "false");
-  });
-}
-
-document.addEventListener("click", (event) => {
-  if (!(event.target instanceof Element)) {
-    return;
-  }
-  const toggle = event.target.closest("[data-set-menu-toggle]");
-  if (toggle) {
-    event.preventDefault();
-    const panel = document.getElementById(toggle.getAttribute("aria-controls"));
-    if (!panel) {
-      return;
-    }
-    closeSetMenus(panel);
-    panel.hidden = !panel.hidden;
-    toggle.setAttribute("aria-expanded", String(!panel.hidden));
-    if (!panel.hidden) {
-      panel.querySelector("a, button:not(:disabled)")?.focus();
-    }
-    return;
-  }
-  const panel = event.target.closest("[data-set-menu]");
-  if (panel) {
-    // Un clic dans le menu ne doit jamais déplier la carte qui le contient.
-    if (!event.target.closest("a, button")) {
-      event.preventDefault();
-    }
-    return;
-  }
-  closeSetMenus();
-});
-
-document.addEventListener("keydown", (event) => {
-  if (event.key !== "Escape") {
-    return;
-  }
-  const panel = document.querySelector("[data-set-menu]:not([hidden])");
-  if (panel) {
-    closeSetMenus();
-    document.querySelector(`[data-set-menu-toggle][aria-controls="${panel.id}"]`)?.focus();
-  }
-});
-document.addEventListener("page-updated", () => closeSetMenus());
-
-// « Mes sets » n'envoie plus les pièces de tous les sets dans la page : elles
-// arrivent quand on déplie une carte. Les gestionnaires de formulaires sont
-// délégués sur le document, les cartes insérées fonctionnent donc sans réglage.
+// Les pièces d'un set vivent sur sa fiche ; les gestionnaires de formulaires
+// et les galeries sont délégués sur le document, les pages remplacées
+// fonctionnent donc sans réglage.
 let galleryDialogImages = [];
 let galleryDialogIndex = 0;
 
@@ -468,8 +429,7 @@ document.addEventListener("page-updated", () => {
   }
 });
 
-// Carrousel des photos d'un set : les pièces arrivent dans un fragment, donc
-// les flèches sont écoutées sur le document.
+// Carrousel des photos d'un set : les flèches sont écoutées sur le document.
 document.addEventListener("click", (event) => {
   if (!(event.target instanceof Element)) {
     return;
@@ -526,46 +486,57 @@ document.addEventListener(
 
 window.addEventListener("resize", updateAllGalleryArrows);
 document.addEventListener("page-updated", updateAllGalleryArrows);
+updateAllGalleryArrows();
 
-async function loadSetParts(card) {
-  const host = card.querySelector("[data-set-parts]");
-  if (!host || host.dataset.loadState) {
-    return;
-  }
-  host.dataset.loadState = "loading";
-  try {
-    const response = await fetch(host.dataset.setPartsUrl);
-    if (!response.ok) {
-      throw new Error("Les pièces du set n'ont pas pu être chargées.");
-    }
-    const parsed = new DOMParser().parseFromString(await response.text(), "text/html");
-    host.replaceChildren(...parsed.body.children);
-    updateAllGalleryArrows();
-    if (host.querySelector("[data-gallery]")) {
-      host.dataset.loadState = "loaded";
-    } else {
-      // Aucune photo pour l'instant : la fiche LEGO est retentée à la prochaine
-      // ouverture de la carte au lieu de garder une carte vide pour la session.
-      delete host.dataset.loadState;
-    }
-  } catch (error) {
-    delete host.dataset.loadState;
-    showInteractionError(
-      error instanceof Error ? error.message : "Les pièces du set n'ont pas pu être chargées.",
-    );
-  }
+// Bascule des vues d'une fiche de set (« Pièces / Sachets / Notices ») : les
+// vues sont déjà dans la page, on ne fait que masquer l'une ou l'autre et
+// suivre l'état des boutons. Le choix est mémorisé pour la session : après une
+// action qui remplace la page, on retrouve l'onglet où l'on travaillait.
+function applySetView(host, view) {
+  host.querySelectorAll("[data-set-view]").forEach((panel) => {
+    panel.hidden = panel.dataset.setView !== view;
+  });
+  host.querySelectorAll("[data-set-view-button]").forEach((other) => {
+    other.setAttribute("aria-pressed", String(other.dataset.setViewButton === view));
+  });
 }
 
-// L'événement `toggle` ne remonte pas : il faut l'écouter en phase capture.
-document.addEventListener(
-  "toggle",
-  (event) => {
-    if (event.target instanceof HTMLDetailsElement && event.target.matches(".set-card") && event.target.open) {
-      loadSetParts(event.target);
+function restoreSetViews(root) {
+  root.querySelectorAll("[data-set-parts][data-set-parts-id]").forEach((host) => {
+    // Une vue demandée par l'URL (alias « Construire », paramètre vue) prime
+    // sur le choix mémorisé ; sinon on retrouve l'onglet de la session.
+    const view =
+      host.dataset.setInitialView ||
+      window.sessionStorage.getItem(`set-view:${host.dataset.setPartsId}`);
+    if (view && host.querySelector(`[data-set-view="${view}"]`)) {
+      applySetView(host, view);
     }
-  },
-  true,
-);
+  });
+}
+
+document.addEventListener("click", (event) => {
+  if (!(event.target instanceof Element)) {
+    return;
+  }
+  const button = event.target.closest("[data-set-view-button]");
+  if (!button) {
+    return;
+  }
+  const host = button.closest("[data-set-parts]");
+  if (!host) {
+    return;
+  }
+  const view = button.dataset.setViewButton;
+  applySetView(host, view);
+  if (host.dataset.setPartsId) {
+    window.sessionStorage.setItem(`set-view:${host.dataset.setPartsId}`, view);
+  }
+});
+
+restoreSetViews(document);
+document.addEventListener("page-updated", (event) => {
+  restoreSetViews(event.detail && event.detail.host ? event.detail.host : document);
+});
 
 document.addEventListener("submit", async (event) => {
   const form = event.target;

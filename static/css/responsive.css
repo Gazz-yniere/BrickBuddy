@@ -1,30 +1,15 @@
 /* ============================================================
    Adaptations par largeur : chargée en dernier, elle corrige les
-   feuilles de composants au-dessus d'elle.
+   feuilles de composants au-dessus d'elle. Les grilles des vues sont
+   déjà fluides (auto-fill minmax) ; ici seulement les replis
+   structurels : colonnes, barre latérale, rangées serrées.
    ============================================================ */
-
-/* « Mes sets » : sous 1500 px, les actions passent sous la ligne du set (le
-   nom du set garde sa largeur) ; le chevron reste au bout de la première ligne. */
-@media (max-width: 1500px) {
-  .collection-set-summary { flex-wrap: wrap; row-gap: 9px; }
-  .collection-set-heading { flex: 1 1 calc(100% - 30px); }
-  .collection-set-summary > .collection-set-chevron { order: 1; }
-  .collection-set-controls { order: 2; flex: 1 1 100%; justify-content: flex-start; }
-  .set-menu-panel { right: auto; left: 0; }
-}
-@media (max-width: 1180px) {
-  .collection-set-heading { flex-wrap: wrap; row-gap: 8px; }
-  .collection-set-heading .set-title { flex: 1 1 calc(100% - 172px); }
-  .collection-set-heading .set-progress { flex: 1 1 260px; }
-}
 
 /* Filtres : la recherche et les pastilles d'origine prennent la ligne entière */
 @media (max-width: 1220px) {
   .filter-form { flex-wrap: wrap; }
   .filter-form .search-box { flex: 1 1 240px; }
   .filter-form .origin-chips { flex: 1 1 100%; order: 3; }
-  /* Les pièces d'un set s'enroulent plutôt que de devenir trop étroites */
-  .set-part-list { grid-template-columns: repeat(auto-fill, minmax(135px, 1fr)); }
 }
 
 /* Pièces : l'en-tête d'une carte étroite passe à la ligne plutôt que de déborder */
@@ -32,7 +17,6 @@
   .piece-card-heading { flex-wrap: wrap; }
 }
 @media (max-width: 1180px) {
-  .inventory-parts { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   /* Cartes de sets à réunir : jamais plus étroites que leur contenu */
   .candidate-grid { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
   .verify-analysis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -55,37 +39,30 @@
   .dash-card { grid-column: auto; }
   .dash-card[data-tint="inventory"], .dash-card[data-tint="missing"] { grid-column: auto; }
   .main-area { margin-left: 205px; padding: 0 24px; }
-  .color-groups { gap: 10px; }
-  .parts-grid { grid-template-columns: repeat(auto-fill, minmax(144px, 1fr)); }
-  .set-status-form { gap: 4px; }
+  .color-groups, .collection-theme-list, .inventory-colors { gap: 10px; }
+  .parts-grid, .inventory-parts, .set-part-list { grid-template-columns: repeat(auto-fill, minmax(144px, 1fr)); }
   .set-tag { padding: 0; }
   /* Le compteur « à trouver » passe à la ligne plutôt que de déborder */
   .piece-card-heading { flex-wrap: wrap; gap: 4px; }
   .part-missing-total { flex-wrap: wrap; justify-content: flex-end; }
 }
 
-@media (max-width: 1020px) {
-  .inventory-parts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-}
-
 /* Tablette et petit écran : marque + bouton menu, les liens s'ouvrent en
-   dessous ; le contenu prend toute la largeur (une tablette en portrait
-   n'a pas la place d'une barre latérale). */
+   dessous ; le contenu prend toute la largeur. */
 @media (max-width: 900px) {
-  .sidebar { position: sticky; inset: 0 0 auto; min-height: 0; width: 100%; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; padding: 10px 14px; border-right: 0; border-bottom: 1px solid var(--shell-line); }
-  .brand { padding: 0; font-size: 17px; }
+  .sidebar { position: sticky; inset: 0 0 auto; min-height: 0; width: 100%; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; padding: 10px 14px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .brand { padding: 0; font-size: var(--fs-18); }
   .brand-mark { width: 29px; height: 29px; flex-basis: 29px; }
-  .nav-toggle { display: grid; width: 40px; height: 38px; place-items: center; border: 1px solid var(--line); border-radius: 9px; color: var(--ink); background: var(--panel); font-size: 17px; }
+  .nav-toggle { display: grid; width: var(--icon-btn-lg); height: var(--icon-btn-lg); place-items: center; border: 1px solid var(--line); border-radius: 50%; color: var(--ink); background: var(--surface); }
   .main-nav, .sidebar-bottom { display: none; width: 100%; flex-direction: column; align-items: stretch; gap: 4px; margin: 0; padding: 0; border: 0; }
   .sidebar.is-open .main-nav { display: flex; margin-top: 10px; }
-  .sidebar.is-open .sidebar-bottom { display: flex; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--shell-line); }
-  .nav-link { min-height: 40px; justify-content: flex-start; gap: 8px; padding: 0 10px; font-size: 13px; }
-  .nav-icon { width: 20px; font-size: 14px; }
-  .nav-count { min-width: 20px; height: 20px; padding: 0 5px; font-size: 11px; }
+  .sidebar.is-open .sidebar-bottom { display: flex; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+  .nav-link { min-height: 40px; justify-content: flex-start; gap: 8px; padding: 0 10px; font-size: var(--fs-12); }
+  .nav-icon { width: 20px; }
+  .nav-count { min-width: 20px; height: 20px; padding: 0 5px; font-size: var(--fs-11); }
   .main-area { margin-left: 0; padding: 0 22px; }
   .topbar { min-height: 56px; padding: 8px 0; gap: 8px; }
-  .topbar-actions { gap: 8px; }
-  .logout-button { width: auto; min-height: 38px; padding: 0 12px; font-size: 11px; }
+
   .content-area { padding-top: 24px; }
 }
 
@@ -93,8 +70,12 @@
 @media (max-width: 760px) {
   .main-area { padding: 0 18px; }
   .collection-set-summary { gap: 7px; padding: 9px; }
-  .collection-set-heading { min-width: 145px; gap: 7px; }
-  .collection-set-controls { gap: 4px; }
+  .set-tile-body { gap: 7px; }
+  /* Une colonne : la rangée de boutons tient sur sa ligne sans s'écraser. */
+  .collection-set-list { grid-template-columns: 1fr; }
+  .set-detail-head { flex-direction: column; }
+  .set-detail-media { width: 100%; flex-basis: auto; min-height: 180px; }
+  .set-detail-copy .set-title strong { font-size: var(--fs-18); }
   /* Les cartes repassent en colonne et les deux larges redeviennent simples. */
   .dash-grid { grid-template-columns: 1fr; }
   .dash-panels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -105,11 +86,6 @@
   .verify-bill { min-width: 0; max-width: none; flex: 1 1 100%; }
 }
 
-/* Écran tactile : les lignes du menu « ⋯ » gagnent une hauteur de doigt. */
-@media (hover: none), (pointer: coarse) {
-  .collection-set-controls .set-menu-item { min-height: 42px; }
-}
-
 /* « Vérifier un set » et notices : les colonnes se replient */
 @media (max-width: 720px) {
   /* L'en-tête garde le titre et les compteurs, la description s'efface. */
@@ -117,14 +93,14 @@
   .topbar-intro:has(.stats-row) { display: flex; flex-direction: column; align-items: stretch; }
   .topbar-intro .stats-row { width: 100%; flex-wrap: wrap; justify-content: flex-start; gap: 6px; }
   .topbar-intro .stats-row .stat-tile { padding: 6px 8px; }
-  .topbar-intro .stats-row .stat-tile strong { font-size: 15px; }
-  .topbar-intro .stats-row .stat-tile span { font-size: 10px; }
-  .topbar-intro h1 { font-size: 20px; }
-  .topbar-intro .missing-total strong { font-size: 17px; }
+  .topbar-intro .stats-row .stat-tile strong { font-size: var(--fs-18); }
+  .topbar-intro .stats-row .stat-tile span { font-size: var(--fs-11); }
+  .topbar-intro h1 { font-size: var(--fs-18); }
+  .topbar-intro .missing-total strong { font-size: var(--fs-18); }
   .set-gallery-image {height: 220px; flex-basis: 150px; }
   .gallery-dialog-content { gap: 6px; padding: 12px; }
   .gallery-dialog-image { max-width: 76vw; }
-  .verify-qty { min-width: unset; flex: 1; }
+
   .inv-stats { grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); max-width: 100%; }
   .intro-side { align-items: stretch; width: 100%; }
   .intro-side .button { width: 100%; justify-content: center; }
@@ -135,70 +111,67 @@
   .verify-summary, .verify-summary.is-stock-only { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .verify-summary.is-stock-only { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .verify-summary .verify-mode { grid-column: 1 / -1; }
-  .inventory-parts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .collection-set-controls .button { font-size: 11px; }
+  .collection-set-controls .button { font-size: var(--fs-11); }
   .inventory-part-card { padding: 4px; }
-  .inventory-part-quantity { font: 700 14px var(--font-display); }
+  .inventory-part-quantity { font: 700 var(--fs-14) var(--font-display); }
   /* Le carrousel reste lisible, les boutons se replient sans déborder */
   .instruction-carousel { gap: 6px; }
-  .instruction-carousel-arrow { flex-basis: 32px; width: 32px; height: 32px; font-size: 14px; }
+  .instruction-carousel-arrow { flex-basis: 30px; width: 30px; height: 30px; font-size: var(--fs-14); }
   .instruction-carousel-track { gap: 8px; padding: 2px 2px 14px; }
   .instruction-card { flex-basis: 172px; min-width: 172px; padding: 10px; }
   .instruction-card-actions { gap: 6px; }
-  .instruction-card-actions .button { padding: 7px 8px; font-size: 11px; }
+  .instruction-card-actions .button { padding: 7px 11px; font-size: var(--fs-11); }
 }
 
 @media (max-width: 560px) {
   .main-area { padding: 0 13px; }
   .nav-link { gap: 4px; padding: 0 8px; }
   .nav-count { display: none; }
-  .topbar-intro h1 { font-size: 18px; }
-  .topbar-intro .missing-total strong { font-size: 15px; }
+  .topbar-intro h1 { font-size: var(--fs-18); }
+  .topbar-intro .missing-total strong { font-size: var(--fs-18); }
   .filter-form { flex-wrap: wrap; }
   .search-box { flex-basis: 100%; }
   .select-label { min-width: 0; flex: 1; }
   .filter-form .select-label { flex: 1 1 100%; min-width: 0; }
-  .select-label select { font-size: 12px; }
+  .select-label select { font-size: var(--fs-12); }
   .button-muted { min-width: 65px; }
-  .results-heading h2, .results-heading > span { font-size: 12px; }
-  /* Deux colonnes de pièces : on voit plus de visuels d'un coup d'œil */
-  .parts-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 4px; }
+  .results-heading h2, .results-heading > span { font-size: var(--fs-12); }
+  /* Deux colonnes de pièces sur les trois écrans : on voit plus de visuels */
+  .parts-grid, .inventory-parts, .set-part-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 4px; }
   .piece-card { padding: 4px; }
-  .piece-card-heading > strong { font-size: 13px; }
-  .part-missing-total strong { font-size: 18px; }
+  .piece-card-heading > strong { font-size: var(--fs-14); }
+  .part-missing-total strong { font-size: var(--fs-18); }
   .set-status-form { gap: 3px; padding: 0; }
   .set-tag { padding: 0; }
-  .set-missing-count { min-width: 14px; font-size: 15px; }
+  .set-missing-count { min-width: 14px; font-size: var(--fs-18); }
   .color-header { gap: 8px; padding: 11px; }
-  .color-heading h3 { font-size: 12px; }
-  .color-heading span, .color-totals span { font-size: 12px; }
-  .color-totals strong { font-size: 18px; }
-  .inventory-parts { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+  .color-heading h3 { font-size: var(--fs-12); }
+  .color-heading span, .color-totals span { font-size: var(--fs-12); }
+  .color-totals strong { font-size: var(--fs-18); }
   .add-set-card { flex-wrap: wrap; gap: 9px; }
   .add-set-copy { min-width: calc(100% - 55px); }
   .add-form { width: 100%; }
   .add-form input { flex: 1 1 140px; width: 0; }
-  .add-form .button { height: 30px; min-height: 30px; padding: 0 8px; font-size: 12px; }
   .section-heading { align-items: start; gap: 10px; }
-  .section-heading h2 { font-size: 14px; }
+  .section-heading h2 { font-size: var(--fs-14); }
   .set-search { max-width: 160px; }
   .set-grid { grid-template-columns: 1fr; }
-  .collection-set-summary .set-title strong { font-size: 12px; }
-  /* Pastille « notice » réduite à son symbole : l'en-tête reste sur une ligne */
-  /* La pastille de notices garde la même taille et le même libellé partout. */
-  .set-instructions { font-size: 10px; }
-  /* Deux colonnes de pièces, l'une sous l'autre */
-  .set-part-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .collection-set-image:hover, .collection-set-image:focus-visible { transform: scale(1.6); }
+  .collection-set-summary .set-title strong { font-size: var(--fs-14); }
+  /* Rangée de sachet étroite : la bande de vignettes cède la place aux
+     comptants, le badge et le chevron gardent leur taille. */
+  .bag-row { grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; }
+  .bag-row-strip { display: none; }
+  .bag-row-counts { font-size: var(--fs-11); }
+  .set-tile-image:hover, .set-tile-image:focus-visible { transform: scale(1.6); }
   .set-header { gap: 7px; padding: 10px; }
   .candidate-actions { margin-left: auto; }
-  .manual-form { gap: 6px; }
   .manual-form input { width: 65px; }
   .manual-form label:nth-child(2) input { width: 95px; }
   .export-panel { flex-wrap: wrap; }
   .export-copy { min-width: calc(100% - 50px); }
   .export-actions { width: 100%; }
-  .export-actions .button { min-height: 34px; flex: 1; gap: 4px; padding: 0 5px; font-size: 12px; }
+  /* Exception documentée (charte §4 bis) : rangée étirée, padding réduit. */
+  .export-actions .button { min-height: var(--btn-h-sm); flex: 1; gap: 6px; padding: 0 8px; font-size: var(--fs-11); }
   .footer { flex-wrap: wrap; padding: 10px 0; }
   .footer > span:nth-child(2) { flex: 1 1 200px; }
   .footer > span:last-child { width: 100%; margin-left: 32px; }
@@ -207,6 +180,13 @@
   .dash-chart-wrap:not(.dash-chart-wrap-donut) { height: 132px; }
 }
 
-@media (max-width: 430px) {
-  .inventory-parts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+/* « Vérifier un set » (ex verify.css) : tous les @media vivent ici. */
+@media (max-width: 900px), (pointer: coarse) {
+  .verify-ranking-head, .verify-ranking-more a { padding: 4px 0; }
+  .verify-ranking li { gap: 4px; }
+}
+
+@media (max-width: 760px) {
+  .verify-origin .color-heading > span { font-size: var(--fs-11); }
+  .verify-origin-facts dd strong { font-size: var(--fs-18); }
 }

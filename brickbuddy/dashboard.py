@@ -29,7 +29,13 @@ def collection_summary():
                    (SELECT COUNT(DISTINCT mp.fig_num) FROM minifig_parts mp
                     JOIN sets s ON s.id = mp.set_id WHERE s.in_collection = 1) AS minifigs,
                    (SELECT COALESCE(SUM(quantity), 0) FROM stock_parts) AS stock_pieces,
-                   (SELECT COUNT(*) FROM stock_parts) AS stock_refs
+                   (SELECT COUNT(*) FROM stock_parts) AS stock_refs,
+                   (SELECT COUNT(DISTINCT b.set_num) FROM set_bags b
+                     JOIN sets s ON s.set_num = b.set_num AND s.in_collection = 1) AS bag_sets,
+                   (SELECT COUNT(*) FROM set_bags b
+                     JOIN sets s ON s.set_num = b.set_num AND s.in_collection = 1) AS bags,
+                   (SELECT COALESCE(SUM(bp.quantity), 0) FROM set_bag_parts bp
+                     JOIN sets s ON s.set_num = bp.set_num AND s.in_collection = 1) AS bag_pieces
             """
         ).fetchone()
         owned = inventory.get_owned_parts(connection)
@@ -56,6 +62,12 @@ def collection_summary():
             "stock_pieces": counts["stock_pieces"],
             "stock_refs": counts["stock_refs"],
             "colors": color_distribution,
+            "colors_tracked": len(color_totals),
+        },
+        "bags": {
+            "sets": counts["bag_sets"],
+            "bags": counts["bags"],
+            "pieces": counts["bag_pieces"],
         },
         "missing": {"pieces": counts["to_buy"], "references": counts["to_buy_refs"]},
         "building": {"instructions": counts["instructions"], "minifigs": counts["minifigs"]},

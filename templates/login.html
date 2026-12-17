@@ -17,7 +17,7 @@
 <body class="login-page">
   <main class="login-card">
     <a class="brand login-brand" href="{{ url_for('login') }}"><span class="brand-mark">B</span><span>brick<span class="brand-light">buddy</span></span></a>
-    <div class="eyebrow">BRICK BUDDY</div>
+
     <h1>Bon retour</h1>
     <p class="login-description">Entre le mot de passe pour accéder à ta collection.</p>
     {% if config_error %}
@@ -29,7 +29,7 @@
         <input type="hidden" name="next" value="{{ next_target }}">
         <label for="password">Mot de passe</label>
         <input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
-        <button class="button button-primary" type="submit">Se connecter <span>→</span></button>
+        <button class="button button-primary" type="submit">Se connecter <span class="button-glyph mdi mdi-arrow-right" aria-hidden="true"></span></button>
       </form>
     {% endif %}
     <p class="login-footer">Accès privé · Brick Buddy</p>

@@ -12,6 +12,7 @@ import urllib.request
 from brickbuddy import assets, auth, brickowl, colors, db, exports, images, instructions, inventory, prices, rebrickable
 from brickbuddy.flask_app import app
 # Importer les modules enregistre leurs routes sur l'instance Flask partagée.
+from brickbuddy.routes import api as api_routes
 from brickbuddy.routes import auth as auth_routes
 from brickbuddy.routes import build as build_routes
 from brickbuddy.routes import exports as export_routes

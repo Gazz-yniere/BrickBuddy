@@ -22,48 +22,25 @@ from urllib.parse import urlencode, urlsplit, urlunsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-GATHERING = (1, 3, 4)
+GATHERING = (1, 2)
 PAGES = ("/", "/sets", "/pieces", "/inventaire", "/inventaire/verifier", "/manquantes", "/parametres")
 
 
 def seed_database(db):
-    # Reuse the old demo's checked-in inventory and pictures, not user data.
-    old_demo = (ROOT / "docs/demo.js").read_text(encoding="utf-8")
-    inventory = json.loads(re.sub(r",\s*\]$", "]", re.search(r"const inventory = (\[.*?\n\]);", old_demo, re.S)[1]))
-    color_ids = {name: index + 100 for index, name in enumerate(dict.fromkeys(row[2] for row in inventory))}
-    parts = []
-    for index, (reference, name, color, quantity) in enumerate(inventory):
-        parts.append({
-            "part_num": reference.split(" / ")[0], "part_name": name,
-            "color_id": color_ids[color], "color_name": color,
-            "quantity": quantity, "item_type": "part",
-            "image_url": f"/assets/images/part{index}.{'png' if index == 20 else 'jpg'}",
-        })
-    parts.append({
-        "part_num": "fig-demo-chewbacca", "part_name": "Chewbacca avec bandoulière",
-        "color_id": 0, "color_name": "Figurine", "quantity": 1,
-        "item_type": "minifig", "image_url": "/assets/images/figure.jpg",
-    })
-    sets = [
-        (1, "75193-1", "Millennium Falcon Microfighter", "Star Wars", 2018, 1, 1, parts),
-        (2, "75193-1", "Millennium Falcon Microfighter", "Star Wars", 2018, 1, 0, parts),
-        (3, "31058-1", "Le dinosaure féroce", "Creator 3-in-1", 2017, 1, 1, parts[5:23]),
-        (4, "31124-1", "Le super robot", "Creator 3-in-1", 2022, 0, 1, parts[12:35]),
-        (5, "30644-1", "La voiture ancienne", "Creator", 2023, 1, 0, parts[7:18]),
-    ]
+    # La démo repose sur deux sets réels (76428-1 et 75193-1) : inventaires,
+    # sachets, figurines et notices viennent de docs/demo-data.json, les images
+    # de docs/demo-images. Les quantités suivies et les prix restent illustratifs.
+    fixture = json.loads((ROOT / "docs/demo-data.json").read_text(encoding="utf-8"))
     with db.database() as connection:
-        for set_id, number, title, theme, year, collected, gathering, selected in sets:
+        for set_id, item in enumerate(fixture["sets"], start=1):
             connection.execute(
                 """INSERT INTO sets (id, set_num, title, theme_name, year, in_collection,
-                   in_gathering, set_image_url, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (set_id, number, title, theme, year, collected, gathering,
-                 "/assets/images/set.jpg" if set_id in (1, 2) else "",
-                 f"2026-01-{set_id:02} 12:00:00"),
+                   in_gathering, set_image_url, created_at) VALUES (?, ?, ?, ?, ?, 1, 1, ?, ?)""",
+                (set_id, item["set_num"], item["title"], item["theme_name"], item["year"],
+                 item["set_image_url"], f"2026-01-{set_id:02} 12:00:00"),
             )
-            for index, part in enumerate(selected):
-                missing = 0
-                if gathering:
-                    missing = min(part["quantity"], (index % 3) + 1) if index % 4 != 3 else 0
+            for index, part in enumerate(item["inventory"]):
+                missing = min(part["quantity"], (index % 3) + 1) if index % 4 != 3 else 0
                 connection.execute(
                     """INSERT INTO set_parts (set_id, part_num, part_name, color_id, color_name,
                        quantity, missing_quantity, image_url, item_type)
@@ -71,38 +48,60 @@ def seed_database(db):
                        :quantity, :missing_quantity, :image_url, :item_type)""",
                     dict(part, set_id=set_id, missing_quantity=missing),
                 )
-        # A stock row for every demo reference also supplies reusable inventory cards.
-        for index, part in enumerate(parts):
-            connection.execute(
-                """INSERT INTO stock_parts (part_num, part_name, color_id, color_name,
-                   quantity, image_url, item_type) VALUES (:part_num, :part_name, :color_id,
-                   :color_name, :quantity, :image_url, :item_type)""",
-                dict(part, quantity=1 + index % 4),
-            )
-            connection.execute(
-                "INSERT INTO part_prices (part_num, color_id, price_gbp, fetched_at) VALUES (?, ?, ?, 1)",
-                (part["part_num"], part["color_id"], round(0.06 + index % 8 * 0.11, 2)),
-            )
-        for set_id in (1, 2):
-            for index, (ref, name, image) in enumerate([
-                ("16781", "Tête de Chewbacca", "head"),
-                ("73403", "Torse avec bras et mains", "torso"),
-                ("16782", "Hanches et jambes de Chewbacca", "legs"),
-            ]):
+            for part in item["minifigs"]:
                 connection.execute(
-                    """INSERT INTO minifig_parts (set_id, fig_num, part_num, part_name,
-                       color_id, color_name, quantity, missing_quantity, image_url)
-                       VALUES (?, 'fig-demo-chewbacca', ?, ?, 308, 'Dark Brown', 1, ?, ?)""",
-                    (set_id, ref, name, int(set_id == 1 and index == 0), f"/assets/images/{image}.jpg"),
+                    """INSERT INTO minifig_parts (set_id, fig_num, part_num, part_name, color_id,
+                       color_name, quantity, missing_quantity, image_url)
+                       VALUES (:set_id, :fig_num, :part_num, :part_name, :color_id,
+                       :color_name, :quantity, :missing_quantity, :image_url)""",
+                    dict(part, set_id=set_id, missing_quantity=0),
+                )
+            for bag in item["bags"]:
+                connection.execute(
+                    "INSERT INTO set_bags (set_num, bag_number, leftover, virtual, fetched_at) VALUES (?, ?, ?, ?, 1)",
+                    (item["set_num"], bag["bag_number"], int(bag["leftover"]), int(bag["virtual"])),
+                )
+                for part in bag["parts"]:
+                    connection.execute(
+                        """INSERT INTO set_bag_parts (set_num, bag_number, part_num, color_id,
+                           color_name, quantity, part_name)
+                           VALUES (:set_num, :bag_number, :part_num, :color_id,
+                           :color_name, :quantity, :part_name)""",
+                        dict(bag, **part, set_num=item["set_num"]),
+                    )
+            for position, notice in enumerate(item["instructions"]):
+                connection.execute(
+                    """INSERT INTO set_instructions (id, set_num, filename, source_url,
+                       display_title, source_position) VALUES (?, ?, ?, ?, ?, ?)""",
+                    (f"demo-{item['set_num']}-{position}", item["set_num"],
+                     notice["url"].rsplit("/", 1)[-1], notice["url"], notice["title"], position),
+                )
+        # A stock row for every demo reference also supplies reusable inventory cards.
+        seen = set()
+        for index, item in enumerate(fixture["sets"]):
+            for part in item["inventory"]:
+                key = (part["part_num"], part["color_id"])
+                if key in seen:
+                    continue
+                seen.add(key)
+                connection.execute(
+                    """INSERT INTO stock_parts (part_num, part_name, color_id, color_name,
+                       quantity, image_url, item_type) VALUES (:part_num, :part_name, :color_id,
+                       :color_name, :quantity, :image_url, :item_type)""",
+                    dict(part, quantity=1 + index % 4),
+                )
+                connection.execute(
+                    "INSERT INTO part_prices (part_num, color_id, price_gbp, fetched_at) VALUES (?, ?, ?, 1)",
+                    (part["part_num"], part["color_id"], round(0.06 + index % 8 * 0.11, 2)),
                 )
         connection.execute("INSERT INTO app_settings VALUES ('SHOW_PRICES', '1')")
         connection.execute("UPDATE exchange_rate SET rate = 1.18, fetched_at = 1 WHERE id = 1")
         for index in range(12):
             connection.execute("INSERT INTO value_history VALUES (?, ?)",
                                ((date.today() - timedelta(days=(12 - index) * 7)).isoformat(), 95 + index * 6.4))
-        for part in parts:
+        for part_num in {part["part_num"] for item in fixture["sets"] for part in item["inventory"]}:
             connection.execute("INSERT OR IGNORE INTO part_categories VALUES (?, 1, 'Pièces de démonstration')",
-                               (part["part_num"],))
+                               (part_num,))
 
 
 def rewrite_urls(markup, base_path):
@@ -114,7 +113,7 @@ def rewrite_urls(markup, base_path):
         if not value.startswith("/") or value.startswith("//"):
             return match[0]
         path = parsed.path
-        if attribute == "href" and (path in PAGES or re.fullmatch(r"/sets/\d+/notices", path)):
+        if attribute == "href" and (path in PAGES or re.fullmatch(r"/sets/\d+(/notices)?", path)):
             path = path.rstrip("/") + "/"
         value = urlunsplit(("", "", base_path + path, parsed.query, parsed.fragment))
         return f'{attribute}={quote}{html.escape(value, quote=True)}{quote}'
@@ -186,11 +185,16 @@ def build(output, base_path):
             set_rows = [dict(row) for row in connection.execute("SELECT * FROM sets ORDER BY id")]
         for item in set_rows:
             set_id = item["id"]
-            for route in (f"/sets/{set_id}/notices", f"/sets/{set_id}/notices/rechercher"):
-                snapshots[route] = render(route)
+            # L'alias « Construire » marche pour tout set suivi, collectionné
+            # ou seulement recherchés : la démo le sert pour tous.
+            snapshots[f"/sets/{set_id}/notices"] = render(f"/sets/{set_id}/notices")
+            snapshots[f"/sets/{set_id}/notices/rechercher"] = render(
+                f"/sets/{set_id}/notices/rechercher"
+            )
             if item["in_collection"]:
-                route = f"/sets/{set_id}/pieces"
-                snapshots[route] = render(route)
+                # La tuile mène à la fiche du set : la démo doit la servir.
+                snapshots[f"/sets/{set_id}/pieces"] = render(f"/sets/{set_id}/pieces")
+                snapshots[f"/sets/{set_id}"] = render(f"/sets/{set_id}")
             key = "/inventaire/verifier?" + urlencode({"set_num": item["set_num"]})
             snapshots[key] = render(key)
 
@@ -222,7 +226,9 @@ def build(output, base_path):
     payload["base"] = app_base + "/"
     serialized = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     (output / "assets" / "data.js").write_text(f"window.BRICKBUDDY_DEMO={serialized};\n", encoding="utf-8")
-    for route in (*PAGES, *(f"/sets/{item['id']}/notices" for item in set_rows)):
+    for route in (*PAGES,
+                  *(f"/sets/{item['id']}/notices" for item in set_rows),
+                  *(f"/sets/{item['id']}" for item in set_rows if item["in_collection"])):
         markup = snapshots[route]
         hooks = (f'<script src="{base_path}/assets/data.js" defer></script>\n'
                  f'  <script src="{base_path}/assets/runtime.js" defer></script>\n  ')

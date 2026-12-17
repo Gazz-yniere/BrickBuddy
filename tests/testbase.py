@@ -21,6 +21,8 @@ os.environ["DATABASE_PATH"] = str(Path(tempfile.mkdtemp()) / "legolist.db")
 import app as legolist
 from brickbuddy import (
     auth,
+    bags,
+    bricklink,
     brickowl,
     categories,
     db,
@@ -49,6 +51,9 @@ class SilentThread:
 
     def start(self):
         pass
+
+    def is_alive(self):
+        return False
 
 
 class FakeBrickOwlResponse:
@@ -112,6 +117,16 @@ class SuiteTests(unittest.TestCase):
         self.categories_patcher = patch.object(categories, "ensure_categories")
         self.categories_patcher.start()
         self.addCleanup(self.categories_patcher.stop)
+        # Aucun test ne contacte BrickLink pour l'inventaire sans clé : la
+        # requête renvoie une page vide, donc aucune pièce importée.
+        self.bricklink_patcher = patch.object(bricklink, "_fetch", return_value="")
+        self.bricklink_patcher.start()
+        self.addCleanup(self.bricklink_patcher.stop)
+        # Aucun test ne contacte Bricks Per Bag : l'ajout d'un set interroge
+        # les sachets, qui restent vides par défaut.
+        self.bags_patcher = patch.object(bags, "fetch_set_bags", return_value=[])
+        self.bags_patcher.start()
+        self.addCleanup(self.bags_patcher.stop)
         self.path_patcher = patch.object(db, "DATABASE_PATH", self.db_path)
         self.path_patcher.start()
         legolist.initialize_database()
@@ -182,6 +197,25 @@ class SuiteTests(unittest.TestCase):
             ).fetchone()
         self.assertIsNotNone(row)
         return row
+
+    def seed_part_category(self, part_num, category_id, category_name):
+        """Sème une catégorie Rebrickable réelle pour une référence de test.
+
+        `ensure_categories` est bouché par le socle : sans semis, toutes les
+        pièces tombent au dossier « Autres » du tri par type.
+        """
+        with legolist.database() as connection:
+            connection.execute(
+                """
+                INSERT INTO part_categories (part_num, category_id, category_name)
+                VALUES (?, ?, ?)
+                ON CONFLICT(part_num) DO UPDATE SET
+                    category_id = excluded.category_id,
+                    category_name = excluded.category_name
+                """,
+                (part_num, category_id, category_name),
+            )
+            connection.commit()
 
     def create_gathering_set(self, set_num="31145"):
         response = self.client.post(

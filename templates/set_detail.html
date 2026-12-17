@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}{{ set.title }} · Mes sets{% endblock %}
+{% block page_intro %}
+<h1 data-page-title>{{ set.title }}</h1>
+<p>Réf. {{ set.set_num }} · {{ set.year or 'Année inconnue' }} · {{ set.total }} pièce{{ 's' if set.total != 1 else '' }} enregistrée{{ 's' if set.total != 1 else '' }}</p>
+{% endblock %}
+{% block content %}
+{% set complete = set.total > 0 and set.missing == 0 %}
+{% set found = set.total - set.missing %}
+{% set found_pct = ((100 * found / set.total)|round(0, 'floor')|int) if set.total else 0 %}
+  <div class="page-actions">
+    {% if set.in_collection %}<a class="button button-outline" href="{{ url_for('sets_page') }}"><span class="button-glyph mdi mdi-arrow-left" aria-hidden="true"></span> Mes sets</a>
+    {% else %}<a class="button button-outline" href="{{ url_for('pieces_page') }}"><span class="button-glyph mdi mdi-arrow-left" aria-hidden="true"></span> Pièces à réunir</a>{% endif %}
+  </div>
+
+  <section class="set-detail-head">
+    <span class="set-tile-media set-detail-media">
+      {% if set.set_image_url %}<img class="set-tile-image" src="{{ set.set_image_url|local_image_url }}" alt="Image du set {{ set.set_num }}">{% else %}<span class="set-tile-image set-tile-placeholder mdi mdi-package-variant" aria-hidden="true"></span>{% endif %}
+      {% if set.instruction_count %}<span class="set-tile-badge is-notices" title="{{ set.instruction_count }} notice{{ 's' if set.instruction_count > 1 else '' }} enregistrée{{ 's' if set.instruction_count > 1 else '' }} pour la réf. {{ set.set_num }}"><span class="mdi mdi-book-open-page-variant" aria-hidden="true"></span>{{ set.instruction_count }}</span>{% endif %}
+      {% if bags %}<span class="set-tile-badge is-bags" title="{{ bags|length }} sachet{{ 's' if bags|length > 1 else '' }} enregistré{{ 's' if bags|length > 1 else '' }} pour la réf. {{ set.set_num }}"><span class="mdi mdi-package-variant" aria-hidden="true"></span>{{ bags|length }}</span>{% endif %}
+    </span>
+    <span class="set-detail-copy">
+      <span class="set-tile-chips">
+        {% if set.theme_name and not set.theme_name.startswith('Thème') %}<span class="set-chip">{{ set.theme_name }}</span>{% endif %}
+        {% if set.year %}<span class="set-chip">{{ set.year }}</span>{% endif %}
+        <span class="collection-status {{ 'is-complete' if complete else 'is-incomplete' }}">{{ 'Complet' if complete else 'Incomplet' }}</span>
+      </span>
+      <span class="set-tile-meta">
+        <span class="set-tile-counts">{% if bags %}<strong>{{ bags|length }}</strong> sachet{{ 's' if bags|length > 1 else '' }} • {% endif %}<strong>{{ set.total }}</strong> pièces</span>
+      </span>
+      {# La référence vit avec le titre, pas isolée à droite du bandeau. #}
+      <span class="set-title"><strong title="{{ set.title }}">{{ set.title }}{% if set.copy_count and set.copy_count > 1 %} · exemplaire {{ set.copy_number }}{% endif %}</strong><span class="set-tile-ref" title="Référence {{ set.set_num }}">#{{ set.set_num }}</span></span>
+      {# « n à trouver » partage la ligne de la jauge, sur la fiche comme sur
+         les tuiles : une seule rangée pour tout l'avancement. #}
+      <span class="set-progress">
+        <span class="collection-progress-caption"><span>{{ found }} / {{ set.total }} pièces</span>{% if set.total %}<span class="collection-progress-pct">{{ found_pct }} %</span>{% endif %}</span>
+        <progress class="collection-progress {{ 'is-complete' if complete else 'is-incomplete' }}" value="{{ found }}" max="{{ set.total if set.total else 1 }}" aria-label="{{ found }} pièces trouvées sur {{ set.total }}"></progress>
+        <span class="collection-progress-missing {{ 'is-done' if complete else '' }}">{% if set.total %}<strong>{{ set.missing }}</strong> à trouver{% else %}<strong hidden>0</strong>Aucune pièce enregistrée{% endif %}</span>
+      </span>
+    </span>
+  </section>
+
+  <div class="set-detail-views" data-set-parts data-set-parts-id="{{ set.id }}"{% if initial_view %} data-set-initial-view="{{ initial_view }}"{% endif %}>
+    {% include "_set_parts.html" %}
+    <div class="set-notices-view" data-set-view="notices"{% if open_view != 'notices' %} hidden{% endif %}>
+      {% include "_instructions_panel.html" %}
+    </div>
+  </div>
+{% endblock %}

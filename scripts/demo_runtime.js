@@ -254,7 +254,7 @@
     const note = document.createElement("section");
     note.className = "notice-card";
     note.setAttribute("aria-label", "Démonstration");
-    note.textContent = "Démo locale · Données, inventaires et prix fictifs. Les quantités sont gardées uniquement dans ce navigateur. ";
+    note.textContent = "Démo locale · Deux sets réels (76428-1, 75193-1) ; quantités suivies et prix fictifs, gardés uniquement dans ce navigateur. ";
     if (route === "/" || route === "/inventaire/verifier") note.append("Les graphiques et analyses présentent le jeu de départ. ");
     if (route === "/inventaire/verifier") {
       note.append("Essaie : ");

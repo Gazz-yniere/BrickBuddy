@@ -18,14 +18,20 @@ class PiecesTests(SuiteTests):
         self.assertIn(
             'class="icon-button set-list-remove" type="submit" title="Retirer ce set et ses pièces" '
             'aria-label="Retirer Set 10312-1 de la liste à réunir">'
-            '<span class="button-glyph" aria-hidden="true">×</span></button>',
+            '<span class="button-glyph mdi mdi-close" aria-hidden="true"></span></button>',
             page,
         )
-        self.assertIn('><span class="button-glyph" aria-hidden="true">+</span></button>', page)
-        self.assertIn('<span class="button-glyph" aria-hidden="true"><svg viewBox=', page)
+        self.assertIn(
+            '><span class="button-glyph mdi mdi-content-copy" aria-hidden="true"></span></button>',
+            page,
+        )
+        self.assertIn('<span class="button-glyph mdi mdi-check-all" aria-hidden="true"></span>', page)
         with patch.dict("os.environ", {"REBRICKABLE_API_KEY": "test-key"}):
             page = self.client.get("/pieces").get_data(as_text=True)
-        self.assertIn('><span class="button-glyph" aria-hidden="true">↻</span></button>', page)
+        self.assertIn(
+            '><span class="button-glyph mdi mdi-refresh" aria-hidden="true"></span></button>',
+            page,
+        )
         css = self.client.get("/static/css/base.css").get_data(as_text=True)
         self.assertIn(".is-loading > .button-glyph { display: none; }", css)
 
@@ -58,6 +64,54 @@ class PiecesTests(SuiteTests):
             ).fetchone()
         self.assertEqual(part["missing_quantity"], 1)
 
+    def test_tile_click_does_nothing_only_the_buttons_act(self):
+        # La tuile entière ne se clique plus (charte) : aucune zone
+        # `data-tile-toggle` sur la page. Seuls les boutons ✓/−/+ de chaque
+        # ligne agissent, via le endpoint de suivi.
+        self.add_set_and_part()
+        self.create_gathering_set("75273")
+        with legolist.database() as connection:
+            second = connection.execute(
+                "SELECT id FROM sets WHERE set_num = '75273-1'"
+            ).fetchone()["id"]
+        self.insert_set_part(second, "3001", quantity=3, missing_quantity=3)
+        page = self.client.get("/pieces").get_data(as_text=True)
+        self.assertNotIn("data-tile-toggle", page)
+        with legolist.database() as connection:
+            part_ids = [
+                row["id"]
+                for row in connection.execute("SELECT id FROM set_parts ORDER BY id")
+            ]
+        headers = {"X-Requested-With": "XMLHttpRequest"}
+        for part_id in part_ids:
+            response = self.client.post(
+                f"/parts/{part_id}/missing",
+                data={"mark_complete": "1", "return_to": "pieces"},
+                headers=headers,
+            )
+            self.assertEqual(response.get_json()["missing"], 0)
+        with legolist.database() as connection:
+            rows = connection.execute(
+                """
+                SELECT s.in_gathering, p.missing_quantity FROM set_parts p
+                JOIN sets s ON s.id = p.set_id ORDER BY p.id
+                """
+            ).fetchall()
+        self.assertEqual([row["missing_quantity"] for row in rows], [0, 0])
+        # Les sets non collectionnés restent en recherche, et la page montre
+        # bien les tuiles cochées avec leurs boutons.
+        self.assertEqual([row["in_gathering"] for row in rows], [1, 1])
+        page = self.client.get("/pieces").get_data(as_text=True)
+        self.assertIn("piece-card is-found", page)
+        self.assertIn('data-quantity="3"', page)
+        for part_id in part_ids:
+            response = self.client.post(
+                f"/parts/{part_id}/missing",
+                data={"missing_quantity": "3", "return_to": "pieces"},
+                headers=headers,
+            )
+            self.assertEqual(response.get_json()["missing"], 3)
+
     def test_manual_part_entry_is_only_shown_in_collection(self):
         set_id = self.add_set_and_part()
         gathering_page = self.client.get("/pieces")
@@ -66,12 +120,12 @@ class PiecesTests(SuiteTests):
 
         self.client.post(f"/sets/{set_id}/collect")
         collection_page = self.client.get("/sets").get_data(as_text=True)
-        self.assertIn(f'data-set-parts-url="/sets/{set_id}/pieces"', collection_page)
+        self.assertIn(f'<a class="set-tile-link" href="/sets/{set_id}"', collection_page)
+        detail = self.client.get(f"/sets/{set_id}").get_data(as_text=True)
+        self.assertIn("Ajouter des pièces manuellement", detail)
+        self.assertIn(f'action="/sets/{set_id}/parts"', detail)
         fragment = self.client.get(f"/sets/{set_id}/pieces").get_data(as_text=True)
         self.assertIn("Ajouter des pièces manuellement", fragment)
-        self.assertIn(
-            f'action="/sets/{set_id}/parts"'.encode(), fragment.encode()
-        )
 
     def test_collection_part_keeps_full_name_and_color_for_compact_display(self):
         set_id = self.add_set_and_part()
@@ -83,10 +137,12 @@ class PiecesTests(SuiteTests):
         self.client.post(f"/sets/{set_id}/collect")
 
         page = self.client.get(f"/sets/{set_id}/pieces").get_data(as_text=True)
-        self.assertIn('title="A very long brick name &lt;special&gt;"', page)
-        self.assertIn('title="Réf. 3001 · A very long color"', page)
-        self.assertIn('aria-label="3 pièces manquantes sur 3"', page)
-        self.assertIn('<span class="set-missing-count">3</span><span class="part-total">/3</span>', page)
+        # Charte tuile unifiée : le nom complet vit dans le bandeau du visuel,
+        # la référence et le comptant dans le titre, la couleur dans sa ligne.
+        self.assertIn("A very long brick name &lt;special&gt;", page)
+        self.assertIn(">3001</strong>", page)
+        self.assertIn('<strong class="accent-missing">3</strong><span class="part-total">/3</span>', page)
+        self.assertIn("A very long color", page)
         self.assertNotIn("×3 dans le set", page)
         self.assertIn('class="set-status-form collection-part-controls "', page)
         self.assertIn('name="mark_complete"', page)
@@ -114,19 +170,19 @@ class PiecesTests(SuiteTests):
         self.client.post(f"/sets/{set_id}/collect")
 
         page = self.client.get(f"/sets/{set_id}/pieces").get_data(as_text=True)
-        groups = page.split('<details class="collection-color-group" open>')[1:]
+        groups = page.split('<details class="color-card collection-color-group"')[1:]
         self.assertEqual(len(groups), 2)
-        self.assertIn("<strong>Blue</strong>", groups[0])
+        self.assertIn("<h3>Blue</h3>", groups[0])
         self.assertIn('style="--brick: #0055BF"', groups[0])
         self.assertIn("2 références", groups[0])
-        self.assertIn("Réf. 3002", groups[0])
-        self.assertIn("Réf. 3004", groups[0])
-        self.assertNotIn("Réf. 3001", groups[0])
-        self.assertIn("<strong>Red</strong>", groups[1])
+        self.assertIn(">3002</strong>", groups[0])
+        self.assertIn(">3004</strong>", groups[0])
+        self.assertNotIn(">3001</strong>", groups[0])
+        self.assertIn("<h3>Red</h3>", groups[1])
         self.assertIn('style="--brick: #C91A09"', groups[1])
         self.assertIn("2 références", groups[1])
-        self.assertIn("Réf. 3001", groups[1])
-        self.assertIn("Réf. 3003", groups[1])
+        self.assertIn(">3001</strong>", groups[1])
+        self.assertIn(">3003</strong>", groups[1])
 
     def test_a_color_is_listed_once_whatever_its_spelling(self):
         # Une couleur Rebrickable (« Red ») et la même couleur saisie à la main (« rouge »)
@@ -148,7 +204,12 @@ class PiecesTests(SuiteTests):
         missing_page = self.client.get("/manquantes").get_data(as_text=True)
         self.assertEqual(titles(missing_page), ["Blue", "Red"])
         collected_fragment = self.client.get(f"/sets/{collected_id}/pieces").get_data(as_text=True)
-        self.assertIn("Réf. 3001 · Red", collected_fragment)
+        # Tuile unifiée : la référence vient du titre, la couleur de sa ligne.
+        self.assertIn(">3001</strong>", collected_fragment)
+        self.assertIn(
+            '<span class="color-swatch" aria-hidden="true"></span>Red</div>',
+            collected_fragment,
+        )
 
         # Le filtre et la recherche acceptent n'importe quelle graphie de la même couleur.
         for spelling in ("Rouge", "Red", "rouge"):
@@ -160,6 +221,46 @@ class PiecesTests(SuiteTests):
         searched = self.client.get("/pieces?q=rouge").get_data(as_text=True)
         self.assertIn(">3001</strong>", searched)
         self.assertNotIn(">3003</strong>", searched)
+
+    def test_a_sticker_part_forms_its_own_sticker_group(self):
+        # Stickers : Rebrickable ne donne pas de couleur réelle — l'écran ne
+        # montre plus « [No Color/Any Color] » mais un groupe « Sticker ».
+        gathering_id = self.create_gathering_set()
+        collected_id = self.create_collected_set()
+        for set_id in (gathering_id, collected_id):
+            self.insert_set_part(
+                set_id, "10100766", color_id=0, quantity=1,
+                part_name="Sticker Sheet for Set 75323-1",
+                color_name="[No Color/Any Color]",
+            )
+        self.add_stock_part(
+            "10100766", color_id=0, quantity=1,
+            part_name="Sticker Sheet for Set 75323-1",
+            color_name="[No Color/Any Color]",
+        )
+
+        titles = lambda page: re.findall(r'<div class="color-heading"><h3>([^<]+)</h3>', page)
+        pieces_page = self.client.get("/pieces").get_data(as_text=True)
+        self.assertIn("Sticker", titles(pieces_page))
+        self.assertNotIn("[No Color/Any Color]", pieces_page)
+        # La ligne de couleur de la tuile affiche Sticker, sans swatch teinté.
+        self.assertIn(
+            '<span class="color-swatch" aria-hidden="true"></span>Sticker</div>',
+            pieces_page,
+        )
+
+        missing_page = self.client.get("/manquantes").get_data(as_text=True)
+        self.assertIn("Sticker", titles(missing_page))
+        self.assertNotIn("[No Color/Any Color]", missing_page)
+
+        inventory_page = self.client.get("/inventaire").get_data(as_text=True)
+        self.assertIn("Sticker", titles(inventory_page))
+        self.assertNotIn("[No Color/Any Color]", inventory_page)
+
+        # Le filtre couleur propose Sticker et trouve la planche de stickers.
+        filtered = self.client.get("/pieces?color=Sticker").get_data(as_text=True)
+        self.assertEqual(filtered.count('class="color-card color-group"'), 1)
+        self.assertIn(">10100766</strong>", filtered)
 
     def test_color_gradients_use_known_colors_and_skip_unknown_colors(self):
         self.assertEqual(colors.lego_color_hex("Red"), "#C91A09")
@@ -273,14 +374,26 @@ class PiecesTests(SuiteTests):
         def red_cards(sort="color"):
             page = self.client.get(f"/pieces?color=Rouge&sort={sort}").get_data(as_text=True)
             return re.findall(
-                r'<article class="piece-card[^"]*" data-gathering-order="(\d+)">'
+                r'<article class="part-tile piece-card[^"]*" data-gathering-order="(\d+)">'
                 r'.*?<div class="piece-card-heading">\s*<strong>([^<]+)</strong>',
                 page,
                 re.DOTALL,
             )
 
-        self.assertEqual(red_cards(), [("1", "b"), ("2", "3001"), ("4", "d"), ("0", "a"), ("3", "c")])
-        self.assertEqual(red_cards("quantity"), [("0", "d"), ("2", "3001"), ("3", "b"), ("1", "a"), ("4", "c")])
+        # Un seul ordre de tri pour tous les écrans : la référence identifie
+        # la pièce. Tri couleur : manquantes d'abord (référence, puis nom),
+        # puis trouvées en dernier — l'indice de rassemblement suit l'ordre
+        # de tri, pas l'ordre affiché.
+        self.assertEqual(
+            red_cards(), [("0", "3001"), ("2", "b"), ("4", "d"), ("1", "a"), ("3", "c")]
+        )
+        # Charte tri type : au sein du dossier, la référence réunit toutes les
+        # couleurs d'une même pièce — sans « trouvées en dernier », qui
+        # écarterait les couleurs d'une même pièce.
+        self.assertEqual(
+            red_cards("type"),
+            [("0", "3001"), ("1", "a"), ("2", "b"), ("3", "c"), ("4", "d")],
+        )
 
         response = self.client.post(
             f"/parts/{part_id}/missing",
@@ -288,13 +401,61 @@ class PiecesTests(SuiteTests):
             headers={"X-Requested-With": "XMLHttpRequest"},
         )
         self.assertEqual(response.get_json()["part_missing"], 0)
-        self.assertEqual(red_cards(), [("2", "3001"), ("4", "d"), ("0", "a"), ("1", "b"), ("3", "c")])
+        self.assertEqual(
+            red_cards(), [("0", "3001"), ("4", "d"), ("1", "a"), ("2", "b"), ("3", "c")]
+        )
         self.client.post(
             f"/parts/{part_id}/missing",
             data={"return_to": "pieces", "change": "1"},
             headers={"X-Requested-With": "XMLHttpRequest"},
         )
-        self.assertEqual(red_cards()[0], ("1", "b"))
+        self.assertEqual(red_cards()[0], ("0", "3001"))
+
+    def test_type_sort_groups_by_category_then_minifigs(self):
+        set_id = self.add_set_and_part()          # 3001 rouge, pièce du set
+        with legolist.database() as connection:
+            connection.executemany(
+                """
+                INSERT INTO set_parts
+                    (set_id, part_num, part_name, color_id, color_name,
+                     quantity, missing_quantity, item_type)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                [
+                    (set_id, "a", "Alpha", 4, "Rouge", 4, 0, "part"),
+                    (set_id, "f", "Torso", 4, "Rouge", 1, 0, "minifig"),
+                    (set_id, "g", "Zed", 11, "Noir", 1, 0, "part"),
+                ],
+            )
+        # Catégories Rebrickable réelles : 3001, Alpha et Zed sont des « Bricks ».
+        self.seed_part_category("3001", 1, "Bricks")
+        self.seed_part_category("a", 1, "Bricks")
+        self.seed_part_category("g", 1, "Bricks")
+        page = self.client.get("/pieces?sort=type").get_data(as_text=True)
+        # Dossiers de type : la catégorie réelle puis Figurines, glyphes à la
+        # place des pastilles de couleur.
+        self.assertIn('<span class="group-glyph mdi mdi-package-variant" aria-hidden="true"></span>', page)
+        self.assertIn('<span class="group-glyph mdi mdi-puzzle" aria-hidden="true"></span>', page)
+        self.assertIn("<h3>Bricks</h3>", page)
+        self.assertIn("<h3>Figurines</h3>", page)
+        # Ordre : dossier Bricks (catégorie) avant Figurines. Au sein du
+        # dossier, la référence identifie la pièce — 3001, Alpha, Zed —
+        # quelle que soit sa couleur ou si elle est déjà trouvée.
+        self.assertLess(page.index(">3001<"), page.index(">Alpha<"))
+        self.assertLess(page.index(">Alpha<"), page.index(">Zed<"))
+        self.assertLess(page.index(">Zed<"), page.index(">Torso<"))
+        # Le compteur annonce des types, pas des couleurs.
+        self.assertIn('data-group-word="type"', page)
+        self.assertIn("2 types", page)
+
+    def test_sort_select_offers_only_color_and_type(self):
+        self.add_set_and_part()
+        for url in ("/pieces", "/manquantes"):
+            page = self.client.get(url).get_data(as_text=True)
+            self.assertIn('<option value="type"', page)
+            self.assertNotIn("Nom de la pièce", page)
+            self.assertNotIn("À trouver d'abord", page)
+            self.assertNotIn(">Quantité</option>", page)
 
     def test_missing_quantity_can_be_set_per_set_from_piece_list(self):
         first_set_id = self.add_set_and_part()
@@ -325,7 +486,7 @@ class PiecesTests(SuiteTests):
         self.assertIn(b"set-step-button", page.data)
         self.assertIn(b"part-missing-total", page.data)
         self.assertIn(b'class="parts-grid"', page.data)
-        self.assertIn(b'class="piece-card"', page.data)
+        self.assertIn(b'class="part-tile piece-card"', page.data)
         self.assertIn(b'class="piece-card-heading"', page.data)
         self.assertIn(b'class="piece-set-list"', page.data)
         self.assertNotIn(b'class="piece-card-name"', page.data)

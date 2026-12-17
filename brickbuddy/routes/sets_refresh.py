@@ -1,4 +1,5 @@
-"""Rafraîchissements d'un set depuis Rebrickable."""
+"""Rafraîchissements d'un set ; l'inventaire retombe sur BrickLink sans clé."""
+from .. import bricklink
 from .. import db
 from .. import inventory
 from .. import prices
@@ -94,9 +95,9 @@ def refresh_set_inventory(set_id):
     destination = {
         "sets": "sets_page",
     }.get(request.form.get("return_to"), "pieces_page")
-    if not settings.setting_value("REBRICKABLE_API_KEY"):
-        flash("Ajoute une clé API Rebrickable pour actualiser l'inventaire.", "error")
-        return redirect(url_for(destination))
+    # Sans clé Rebrickable, l'inventaire est actualisé depuis BrickLink :
+    # la même base que BrickLink Studio, sans clé non plus.
+    source = "Rebrickable" if settings.setting_value("REBRICKABLE_API_KEY") else "BrickLink"
     with db.database() as connection:
         set_row = connection.execute(
             "SELECT set_num, all_parts_found FROM sets WHERE id = ?", (set_id,)
@@ -105,15 +106,20 @@ def refresh_set_inventory(set_id):
         flash("Ce set n'existe plus.", "error")
         return redirect(url_for(destination))
     try:
-        _, parts = rebrickable.fetch_set_inventory(set_row["set_num"])
+        if source == "BrickLink":
+            parts = bricklink.fetch_set_items(set_row["set_num"])
+        else:
+            _, parts = rebrickable.fetch_set_inventory(set_row["set_num"])
     except (RuntimeError, ValueError) as error:
         flash(str(error), "error")
         return redirect(url_for(destination))
 
-    try:
-        minifig_rows = rebrickable.fetch_minifig_parts_for_set(set_row["set_num"])
-    except (RuntimeError, ValueError):
-        minifig_rows = None
+    minifig_rows = None
+    if source == "Rebrickable":
+        try:
+            minifig_rows = rebrickable.fetch_minifig_parts_for_set(set_row["set_num"])
+        except (RuntimeError, ValueError):
+            minifig_rows = None
 
     with db.database() as connection:
         previous_figure_quantities = {
@@ -164,7 +170,7 @@ def refresh_set_inventory(set_id):
                 item["missing_quantity"] = min(previous, item["quantity"])
         if not merged:
             flash(
-                "Inventaire introuvable : aucune pièce n'a été renvoyée par Rebrickable.",
+                f"Inventaire introuvable : aucune pièce n'a été renvoyée par {source}.",
                 "error",
             )
             return redirect(url_for(destination))

@@ -8,17 +8,17 @@ function chartColors() {
   const root = getComputedStyle(document.documentElement);
   const token = (name) => root.getPropertyValue(name).trim();
   return {
-    green: token("--found-color"),
-    orange: token("--missing-color"),
+    green: token("--ok"),
+    orange: token("--accent"),
     teal: token("--chart-teal"),
     slate: token("--chart-slate"),
     olive: token("--chart-olive"),
     gold: token("--chart-gold"),
     coral: token("--chart-coral"),
     ink: token("--ink"),
-    onSlice: token("--on-found"),
+    onSlice: token("--bg"),
     muted: token("--muted"),
-    tile: token("--dash-tile"),
+    tile: token("--surface"),
     track: token("--chart-track"),
     line: token("--line"),
   };

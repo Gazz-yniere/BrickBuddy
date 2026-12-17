@@ -1,4 +1,5 @@
 """Lecture de l'inventaire : pièces possédées, figurines, groupes."""
+from . import categories
 from . import colors
 from . import db
 from . import prices
@@ -374,6 +375,91 @@ def _stock_update_response(connection, part_num, color_id):
 
 
 
+# Le tri « type » rangé par catégorie Rebrickable réelle — le type qui existe
+# (« Bricks Sloped », « Plates Special », « Technic Pins »…), jamais un type
+# inventé. Ordre fixe canonique : catégories par identifiant Rebrickable, puis
+# Figurines, puis Hors inventaire, puis Autres. Glyphes : ▦ catégorie, ♟
+# figurine, ∅ hors inventaire.
+# Glyphes de dossier en icônes Material Design Icons (sans le préfixe « mdi- ») :
+# le gabarit pose la classe « mdi mdi-<glyphe> » sur le span du dossier.
+TYPE_GLYPH = "package-variant"
+FIGURINE_GLYPH = "puzzle"
+BAGS_GLYPH = "package-off-outline"
+OTHERS_LABEL = "Autres"
+
+
+def type_folder(part, category):
+    """Dossier de tri par type d'une pièce : (clé, libellé, glyphe, ordre).
+
+    `category` est le couple (category_id, category_name) Rebrickable de la
+    référence ; sans catégorie connue, la pièce rangée au dossier « Autres ».
+    Les figurines gardent leur dossier propre, et les pièces connues des
+    sachets mais absentes de l'inventaire du set aussi (fiche du set).
+    """
+    if part.get("item_type") == "minifig":
+        return "minifig", "Figurines", FIGURINE_GLYPH, (1, 0)
+    if part.get("from_bags"):
+        return "none", "Hors inventaire", BAGS_GLYPH, (2, 0)
+    category_id, category_name = category or (0, "")
+    if not category_name or category_name == OTHERS_LABEL:
+        return OTHERS_LABEL, OTHERS_LABEL, TYPE_GLYPH, (3, 0)
+    return category_name, category_name, TYPE_GLYPH, (0, category_id)
+
+
+def part_sort_key(part, sort_by):
+    """Ordre d'une pièce dans son dossier — identique sur tous les écrans.
+
+    La référence est l'identité de la pièce : la même référence reste côte
+    à côte toutes ses couleurs, quel que soit l'écran ou la dérive d'un nom
+    entre deux sets. Puis le nom, puis la couleur. Au tri couleur, les
+    figurines se ferment en dernier dossier.
+    """
+    name = (part.get("part_name") or "").casefold()
+    if sort_by == "type":
+        return (part["type_order"], part["part_num"], name, part["color_key"])
+    return (part["color_key"] == "figurine", part["color_key"], part["part_num"], name)
+
+
+def group_parts(parts, sort_by, quantity_key="quantity", missing_key=None):
+    """Regroupe des pièces déjà triées en dossiers : un par couleur, ou un par
+    type (catégorie Rebrickable réelle, puis Figurines, Hors inventaire,
+    Autres) quand le tri est « type ». Chaque dossier porte son nom, sa teinte
+    ou son glyphe, et ses totaux. Charte : tri-couleur-type.
+    """
+    if sort_by == "type":
+        grouped = {}
+        for part in parts:
+            grouped.setdefault(part["type_key"], []).append(part)
+        ordered = sorted(grouped.items(), key=lambda item: item[1][0]["type_order"])
+        return [
+            {
+                "name": type_parts[0]["type_label"],
+                "hex": "",
+                "glyph": type_parts[0]["type_glyph"],
+                "kind": "type",
+                "parts": type_parts,
+                "missing": sum(part[missing_key] for part in type_parts) if missing_key else 0,
+                "quantity": sum(part[quantity_key] for part in type_parts),
+            }
+            for key, type_parts in ordered
+        ]
+    grouped = {}
+    for part in parts:
+        grouped.setdefault(part["color_key"], []).append(part)
+    return [
+        {
+            "name": color_parts[0]["color_label"],
+            "hex": colors.lego_color_hex(color_parts[0]["color_name"]),
+            "glyph": "",
+            "kind": "color",
+            "parts": color_parts,
+            "missing": sum(part[missing_key] for part in color_parts) if missing_key else 0,
+            "quantity": sum(part[quantity_key] for part in color_parts),
+        }
+        for color_parts in grouped.values()
+    ]
+
+
 def get_piece_groups(
     search="",
     color_filter="",
@@ -411,7 +497,8 @@ def get_piece_groups(
     color_key = colors.color_group_key(color_filter) if color_filter else ""
 
     def matches(row):
-        if color_key and colors.color_group_key(row["color_name"]) != color_key:
+        color_name = colors.effective_color_name(row["part_name"], row["color_name"])
+        if color_key and colors.color_group_key(color_name) != color_key:
             return False
         if needle:
             haystack = " ".join(
@@ -420,7 +507,7 @@ def get_piece_groups(
                     str(row["title"] or ""),
                     str(row["part_num"]),
                     str(row["part_name"] or ""),
-                    *colors.search_terms(row["color_name"]),
+                    *colors.search_terms(color_name),
                 )
             ).casefold()
             if needle not in haystack:
@@ -429,31 +516,33 @@ def get_piece_groups(
 
     with db.database() as connection:
         rows = [row for row in connection.execute(sql, params).fetchall() if matches(row)]
-        color_names = [
-            row["color_name"]
-            for row in connection.execute(
-                """
-                SELECT DISTINCT p.color_name
-                FROM sets s JOIN set_parts p ON p.set_id = s.id
-                WHERE (? AND s.in_gathering = 1) OR (NOT ? AND s.in_collection = ?)
-                ORDER BY p.color_name COLLATE NOCASE
-                """,
-                (int(gathering_only), int(gathering_only), int(owned_only)),
-            ).fetchall()
-        ]
+        color_names = sorted(
+            {
+                colors.effective_color_name(row["part_name"], row["color_name"])
+                for row in connection.execute(
+                    """
+                    SELECT DISTINCT p.part_name, p.color_name
+                    FROM sets s JOIN set_parts p ON p.set_id = s.id
+                    WHERE (? AND s.in_gathering = 1) OR (NOT ? AND s.in_collection = ?)
+                    """,
+                    (int(gathering_only), int(gathering_only), int(owned_only)),
+                ).fetchall()
+            }
+        )
 
     grouped_parts = {}
     for row in rows:
         key = (row["part_num"], row["color_id"])
+        color_name = colors.effective_color_name(row["part_name"], row["color_name"])
         part = grouped_parts.setdefault(
             key,
             {
                 "part_num": row["part_num"],
                 "part_name": row["part_name"],
                 "color_id": row["color_id"],
-                "color_name": row["color_name"],
-                "color_label": colors.color_group_label(row["color_name"]),
-                "color_key": colors.color_group_key(row["color_name"]),
+                "color_name": color_name,
+                "color_label": colors.color_group_label(color_name),
+                "color_key": colors.color_group_key(color_name),
                 "image_url": row["image_url"],
                 "item_type": row["item_type"] or "part",
                 "quantity": 0,
@@ -478,16 +567,18 @@ def get_piece_groups(
             }
         )
 
-    sort_keys = {
-        "color": lambda item: (
-            item["color_key"] == "figurine",
-            item["color_key"],
-            item["part_name"].casefold(),
-        ),
-        "name": lambda item: (item["part_name"].casefold(), item["color_key"]),
-        "missing": lambda item: (-item["missing"], item["color_key"], item["part_name"].casefold()),
-        "quantity": lambda item: (-item["quantity"], item["color_key"], item["part_name"].casefold()),
-    }
+    with db.database() as connection:
+        category_types = categories.category_types(
+            connection, [part["part_num"] for part in grouped_parts.values()]
+        )
+    for part in grouped_parts.values():
+        (
+            part["type_key"],
+            part["type_label"],
+            part["type_glyph"],
+            part["type_order"],
+        ) = type_folder(part, category_types.get(part["part_num"]))
+
     with db.database() as connection:
         stock_map = {
             (row["part_num"], int(row["color_id"] or 0)): int(row["quantity"])
@@ -500,27 +591,22 @@ def get_piece_groups(
     parts = list(grouped_parts.values())
     if missing_only:
         parts = [part for part in parts if part["missing"] > 0]
-    parts.sort(key=sort_keys.get(sort_by, sort_keys["color"]))
+    # Un seul ordre de tri pour tous les écrans : la référence identifie la
+    # pièce, toutes ses couleurs restent côte à côte.
+    parts.sort(key=lambda part: part_sort_key(part, sort_by))
 
-    # Une couleur peut être enregistrée sous plusieurs graphies : une seule carte.
-    color_groups = {}
-    for part in parts:
-        color_groups.setdefault(part["color_key"], []).append(part)
+    # Charte tri-couleur-type : dossiers de couleurs, ou dossiers de types
+    # (catégories Rebrickable, Figurines, Autres) quand le tri est « type ».
+    groups = group_parts(parts, sort_by, missing_key="missing")
     if gathering_only:
-        for color_parts in color_groups.values():
-            for index, part in enumerate(color_parts):
+        for group in groups:
+            for index, part in enumerate(group["parts"]):
                 part["gathering_order"] = index
-            color_parts.sort(key=lambda part: part["missing"] == 0)
-    groups = [
-        {
-            "name": color_parts[0]["color_label"],
-            "hex": colors.lego_color_hex(color_parts[0]["color_name"]),
-            "parts": color_parts,
-            "missing": sum(part["missing"] for part in color_parts),
-            "quantity": sum(part["quantity"] for part in color_parts),
-        }
-        for color_parts in color_groups.values()
-    ]
+            # Tri couleur : les pièces déjà trouvées glissent en fin de
+            # dossier. Tri type : jamais — une pièce doit rester côte à côte
+            # toutes ses couleurs, même quand l'une est trouvée et pas l'autre.
+            if sort_by != "type":
+                group["parts"].sort(key=lambda part: part["missing"] == 0)
     return groups, colors.color_options(color_names), parts
 
 

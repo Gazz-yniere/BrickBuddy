@@ -1,4 +1,5 @@
-"""Écran « Construire » : recherche, upload, lecture des notices."""
+"""Écran « Construire » : recherche, upload, lecture des notices, sachets."""
+from .. import bags
 from .. import config
 from .. import db
 from .. import instructions
@@ -13,41 +14,103 @@ import urllib.request
 
 @app.get("/sets/<int:set_id>/notices")
 def set_instructions(set_id):
+    """Alias de la fiche du set : l'onglet « Notices » y est ouvert d'office.
+
+    La page « Construire » séparée a disparu : tout vit dans la fiche du set,
+    derrière la bascule qui suit le bandeau. Les anciens liens (bouton
+    « Construire » des tuiles, flèches du carrousel) passent par ici.
+    """
+    from .pages import _set_detail
+
+    return _set_detail(set_id, forced_view="notices")
+
+
+
+@app.post("/sets/<int:set_id>/bags/rafraichir")
+def refresh_set_bags(set_id):
+    """Relève les sachets du set depuis Bricks Per Bag et les enregistre en base."""
     item = instructions.instruction_set(set_id)
-    manuals = instructions.saved_instructions(item["set_num"])
-    selected_id = request.args.get("notice", "")
-    selected = next((manual for manual in manuals if manual["id"] == selected_id), None)
-    if selected_id and selected is None:
-        abort(404)
-    if not selected_id and manuals:
-        selected = manuals[0]
-    # Flèches du carrousel : elles désignent la notice voisine, en faisant le
-    # tour du carrousel (la gauche ramène au dernier livre, la droite au premier).
-    selected_index = next(
-        (index for index, manual in enumerate(manuals) if manual == selected), 0
+    instructions.check_instruction_csrf()
+    # Le bouton de « Mes sets » revient sur la collection, sans set_id : la
+    # tuile y est déjà, la pastille se mettra à jour au prochain affichage.
+    # Le bouton de la fiche du set revient sur cette fiche.
+    return_to = request.form.get("return_to")
+    if return_to == "sets":
+        destination = url_for("sets_page")
+    elif return_to == "set":
+        destination = url_for("set_page", set_id=set_id)
+    else:
+        destination = url_for("set_instructions", set_id=set_id)
+    try:
+        count = bags.refresh_set_bags(item["set_num"])
+    except RuntimeError as error:
+        flash(str(error), "error")
+        return redirect(destination)
+    if count:
+        flash(f"{count} sachet(s) enregistrés pour ce set.", "success")
+        return redirect(destination)
+    # Aucun sachet numéroté dans la source : la page reçue porte
+    # ?sachets=absents, que la couche commune traduit en popin d'info — un
+    # message discret dans la pile de flashs se lit mal.
+    target = urllib.parse.urlsplit(destination)
+    query = urllib.parse.parse_qsl(target.query)
+    query.append(("sachets", "absents"))
+    return redirect(
+        urllib.parse.urlunsplit(target._replace(query=urllib.parse.urlencode(query)))
     )
-    previous_manual = manuals[selected_index - 1] if len(manuals) > 1 else None
-    next_manual = manuals[(selected_index + 1) % len(manuals)] if len(manuals) > 1 else None
-    official = None
-    error = None
-    search_requested = request.args.get("rechercher") == "1"
-    # Le bouton « Construire » n'appelle jamais LEGO côté serveur : la page
-    # s'affiche immédiatement puis la recherche est lancée par le navigateur,
-    # y compris quand des notices sont déjà enregistrées (badges « Enregistrée »).
-    auto_search = request.args.get("construire") == "1"
-    if search_requested:
-        try:
-            official = instructions.find_lego_instructions(item["set_num"])
-            saved_urls = {manual["source_url"] for manual in manuals if manual["source_url"]}
-            for instruction in official:
-                instruction["saved"] = instruction["url"] in saved_urls
-        except (RuntimeError, ValueError) as exc:
-            error = str(exc)
-    return render_template(
-        "instructions.html", set=item, manuals=manuals, selected=selected,
-        previous_manual=previous_manual, next_manual=next_manual,
-        official=official, search_error=error, auto_search=auto_search,
-    )
+
+
+
+@app.post("/sets/<int:set_id>/bags/pieces/ajouter")
+def add_bag_part(set_id):
+    """Saisie manuelle d'une pièce dans un sachet (le sachet est créé si besoin)."""
+    item = instructions.instruction_set(set_id)
+    instructions.check_instruction_csrf()
+    bag = request.form.get("bag", "")
+    part_num = request.form.get("part_num", "")
+    color_name = request.form.get("color_name", "")
+    quantity = request.form.get("quantity", "0")
+    part_name = request.form.get("part_name", "")
+    try:
+        quantity = int(quantity)
+    except ValueError:
+        quantity = 0
+    with db.database() as connection:
+        bags.add_bag_part(connection, item["set_num"], bag, part_num, color_name, quantity, part_name)
+    return redirect(_bags_return(set_id))
+
+
+
+@app.post("/sets/<int:set_id>/bags/pieces/supprimer")
+def remove_bag_part(set_id):
+    item = instructions.instruction_set(set_id)
+    instructions.check_instruction_csrf()
+    with db.database() as connection:
+        bags.remove_bag_part(
+            connection, item["set_num"], request.form.get("bag", ""),
+            request.form.get("part_num", ""), int(request.form.get("color_id", "0") or 0),
+        )
+    return redirect(_bags_return(set_id))
+
+
+
+@app.post("/sets/<int:set_id>/bags/supprimer")
+def remove_bag(set_id):
+    item = instructions.instruction_set(set_id)
+    instructions.check_instruction_csrf()
+    with db.database() as connection:
+        bags.remove_bag(connection, item["set_num"], request.form.get("bag", ""))
+    return redirect(_bags_return(set_id))
+
+
+def _bags_return(set_id):
+    """Où revient un bouton des sachets : la fiche du set, « Construire » ou « Mes sets »."""
+    return_to = request.form.get("return_to")
+    if return_to == "set":
+        return url_for("set_page", set_id=set_id)
+    if return_to == "sets":
+        return url_for("sets_page")
+    return url_for("set_instructions", set_id=set_id)
 
 
 

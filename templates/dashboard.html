@@ -57,7 +57,7 @@
     {% set sets_todo = sets_total - sets_complete %}
     {% set complete_pct = ((100 * sets_complete / sets_total)|round|int) if sets_total else 0 %}
     <a class="dash-card" data-tint="sets" href="{{ url_for('sets_page') }}">
-      <div class="dash-card-head"><span class="dash-icon" aria-hidden="true">▤</span><h2>Mes sets</h2></div>
+      <div class="dash-card-head"><span class="dash-icon mdi mdi-view-grid" aria-hidden="true"></span><h2>Mes sets</h2></div>
       <div class="dash-stats">
         <span class="dash-stat"><strong>{{ summary.sets.numbers }}</strong><span>sets différents</span></span>
         <span class="dash-stat"><strong>{{ summary.sets.copies }}</strong><span>exemplaires</span></span>
@@ -77,7 +77,7 @@
       </ul>
     </a>
     <a class="dash-card" data-tint="gathering" href="{{ url_for('pieces_page') }}">
-      <div class="dash-card-head"><span class="dash-icon" aria-hidden="true">▦</span><h2>Pièces à réunir</h2></div>
+      <div class="dash-card-head"><span class="dash-icon mdi mdi-puzzle" aria-hidden="true"></span><h2>Pièces à réunir</h2></div>
       <div class="dash-stats">
         <span class="dash-stat"><strong>{{ summary.gathering.sets }}</strong><span>sets à assembler</span></span>
         <span class="dash-stat"><strong>{{ fmt(summary.gathering.pieces) }}</strong><span>pièces à trouver</span></span>
@@ -97,11 +97,12 @@
       {% endif %}
     </a>
     <a class="dash-card" data-tint="inventory" href="{{ url_for('inventory_page') }}">
-      <div class="dash-card-head"><span class="dash-icon" aria-hidden="true">▥</span><h2>Inventaire</h2></div>
+      <div class="dash-card-head"><span class="dash-icon mdi mdi-archive" aria-hidden="true"></span><h2>Inventaire</h2></div>
       <div class="dash-stats">
         <span class="dash-stat"><strong>{{ fmt(summary.inventory.references) }}</strong><span>références</span></span>
         <span class="dash-stat"><strong>{{ fmt(summary.inventory.pieces) }}</strong><span>pièces possédées</span></span>
         <span class="dash-stat"><strong>{{ fmt(summary.inventory.stock_pieces) }}</strong><span>en vrac</span></span>
+        <span class="dash-stat"><strong>{{ summary.inventory.colors_tracked }}</strong><span>couleurs suivies</span></span>
       </div>
       {% set en_vrac = ((100 * summary.inventory.stock_pieces / summary.inventory.pieces)|round|int) if summary.inventory.pieces else 0 %}
       <ul class="dash-category-list dash-inventory-categories" aria-label="Répartition des pièces par couleur">
@@ -116,7 +117,7 @@
       <p class="dash-card-note">En vrac : {{ fmt(summary.inventory.stock_pieces) }} pièce{{ 's' if summary.inventory.stock_pieces != 1 else '' }}, soit {% if summary.inventory.stock_pieces and en_vrac < 1 %}moins de 1 %{% else %}{{ en_vrac }} %{% endif %} de l'inventaire.</p>
     </a>
     <a class="dash-card" data-tint="missing" href="{{ url_for('missing_page') }}">
-      <div class="dash-card-head"><span class="dash-icon" aria-hidden="true">⌕</span><h2>Pièces manquantes</h2></div>
+      <div class="dash-card-head"><span class="dash-icon mdi mdi-magnify" aria-hidden="true"></span><h2>Pièces manquantes</h2></div>
       <div class="dash-stats">
         <span class="dash-stat"><strong>{{ fmt(summary.missing.references) }}</strong><span>références à acheter</span></span>
         <span class="dash-stat"><strong>{{ fmt(summary.missing.pieces) }}</strong><span>pièces à acheter</span></span>
@@ -137,7 +138,7 @@
       {% endif %}
     </a>
     <div class="dash-card" data-tint="build">
-      <div class="dash-card-head"><span class="dash-icon" aria-hidden="true">✦</span><h2>Construire</h2></div>
+      <div class="dash-card-head"><span class="dash-icon mdi mdi-hammer" aria-hidden="true"></span><h2>Construire</h2></div>
       <div class="dash-stats">
         <span class="dash-stat"><strong>{{ details.with_notice }} / {{ summary.sets.numbers }}</strong><span>notices sur les sets</span></span>
         <span class="dash-stat"><strong>{{ summary.building.minifigs }}</strong><span>figurines suivies</span></span>
@@ -161,6 +162,15 @@
       <p class="dash-card-note">Chaque set de ta collection a sa notice.</p>
       {% endif %}
     </div>
+    <a class="dash-card" data-tint="bags" href="{{ url_for('sets_page') }}">
+      <div class="dash-card-head"><span class="dash-icon mdi mdi-package-variant" aria-hidden="true"></span><h2>Sachets</h2></div>
+      <div class="dash-stats">
+        <span class="dash-stat"><strong>{{ summary.bags.sets }}</strong><span>sets avec sachets</span></span>
+        <span class="dash-stat"><strong>{{ fmt(summary.bags.bags) }}</strong><span>sachets enregistrés</span></span>
+        <span class="dash-stat"><strong>{{ fmt(summary.bags.pieces) }}</strong><span>pièces dans les sachets</span></span>
+      </div>
+      <p class="dash-card-note">Les sachets sont partagés entre tous les exemplaires d'un même set ; la relève vient de Bricks Per Bag, depuis la rangée de chaque carte.</p>
+    </a>
     <div class="dash-card" data-tint="value">
       {% set has_value = summary.value and summary.value.total > 0 %}
       {% set curve_min_days = 3 %}

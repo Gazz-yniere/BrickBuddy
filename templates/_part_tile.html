@@ -1,0 +1,17 @@
+{# Squelette unique des tuiles de pièces (charte graphique) : visuel avec le
+   nom en bandeau superposé, ligne de titre (référence + comptant), ligne de
+   couleur (pastille teinte + libellé), puis le corps propre à l'écran passé
+   par l'appelant. Les quatre écrans de pièces — Pièces à réunir, Pièces
+   manquantes, Inventaire, fiche du set (vues Pièces et Sachets) — partagent
+   ce squelette ; seules leurs classes d'écran et leur corps diffèrent. #}
+{% macro part_tile(part, extra_class="", heading="", attrs="", image_url=None, color_label=None, color_hex=None) %}
+<article class="part-tile {{ extra_class }}"{% if attrs %} {{ attrs|safe }}{% endif %}>
+  <div class="part-image-wrap">
+    {% if image_url or part.image_url %}<img class="part-image" src="{{ (image_url or part.image_url)|local_image_url }}" alt="{{ part.part_name }}" loading="lazy">{% else %}<div class="part-image part-placeholder mdi mdi-package-variant" aria-hidden="true"></div>{% endif %}
+    <span class="part-image-label">{{ part.part_name }}</span>
+  </div>
+  <div class="piece-card-heading">{{ heading|safe }}</div>
+  <div class="part-tile-color"{% set hex = color_hex or part.color_hex or part.color_name|lego_color_hex %}{% if hex %} style="--brick: {{ hex }}"{% endif %}><span class="color-swatch" aria-hidden="true"></span>{{ color_label or part.color_label or part.color_name }}</div>
+  {{ caller() }}
+</article>
+{% endmacro %}

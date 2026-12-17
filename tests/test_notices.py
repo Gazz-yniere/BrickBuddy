@@ -5,7 +5,9 @@ Chaque test pilote l'app par son client de test, sur une base temporaire.
 
 from unittest.mock import patch
 import io
+import urllib.error
 from brickbuddy import config
+from brickbuddy import images
 from brickbuddy import instructions
 import app as legolist
 from testbase import SuiteTests
@@ -127,6 +129,186 @@ class NoticesTests(SuiteTests):
             400,
         )
 
+    def test_instruction_url_guard_accepts_both_official_cdns(self):
+        self.assertTrue(instructions.lego_instruction_url(
+            "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/1.pdf"))
+        self.assertTrue(instructions.lego_instruction_url(
+            "https://assets.prod.dbix.i.lego.com/pdf/75273/6310759.pdf"))
+        self.assertFalse(instructions.lego_instruction_url(
+            "https://assets.prod.dbix.i.lego.com/other/75273.pdf"))
+        self.assertFalse(instructions.lego_instruction_url(
+            "https://evil.example/pdf/75273/x.pdf"))
+        self.assertFalse(instructions.lego_instruction_url(
+            "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/1.pdf?x=1"))
+
+    def test_official_search_accepts_dbix_cdn(self):
+        set_id = self.add_set_and_part()
+        url = "https://assets.prod.dbix.i.lego.com/pdf/75273/6310759.pdf"
+        html = (
+            f'<a href="{url}">Télécharger</a>'
+            '<a href="https://assets.prod.dbix.i.lego.com/other/75273.pdf">mauvais chemin</a>'
+            '<a href="https://evil.example/pdf/75273/x.pdf">wrong host</a>'
+        ).encode()
+        pdf = b"%PDF-1.4\nexample\n%%EOF"
+
+        class FakeResponse(io.BytesIO):
+            def __init__(self, data):
+                super().__init__(data)
+                self.headers = {}
+
+        class FakeOpener:
+            def open(self, request, timeout):
+                return FakeResponse(pdf if request.full_url == url else html)
+
+        with patch.object(legolist.urllib.request, "build_opener", return_value=FakeOpener()):
+            page = self.client.get(f"/sets/{set_id}/notices?rechercher=1").get_data(as_text=True)
+        self.assertEqual(page.count('name="url"'), 1)
+        self.assertIn(url, page)
+        self.assertNotIn("evil.example", page)
+        self.assertNotIn("/other/75273.pdf", page)
+
+    def test_dbix_pdf_gets_its_cover_from_the_same_path_in_png(self):
+        # Le PNG dbix porte le même chemin que le PDF (vérifié 200 image/png) :
+        # la miniature des notices enregistrées ne doit plus être un carré vide.
+        self.assertTrue(instructions.lego_instruction_image_url(
+            "https://assets.prod.dbix.i.lego.com/pdf/76895/6309071.png"))
+        self.assertFalse(instructions.lego_instruction_image_url(
+            "https://assets.prod.dbix.i.lego.com/pdf/76895/6309071.pdf"))
+        self.assertFalse(instructions.lego_instruction_image_url(
+            "https://assets.prod.dbix.i.lego.com/img/76895/6309071.png"))
+        self.assertFalse(instructions.lego_instruction_image_url(
+            "https://evil.example/pdf/76895/6309071.png"))
+        self.assertEqual(
+            images.instruction_cover_url(
+                "https://assets.prod.dbix.i.lego.com/pdf/76895/6309071.pdf"),
+            "https://assets.prod.dbix.i.lego.com/pdf/76895/6309071.png",
+        )
+
+    def test_imageresizer_cover_is_an_official_cover(self):
+        # La page service présente les couvertures dbix via le redimensionneur
+        # imageresizer : l'adresse réellement servie aux cartes vaut miniature.
+        self.assertTrue(instructions.lego_instruction_image_url(
+            "https://imageresizer.prod.dbix.i.lego.com/products/pdf/60197/6247024.png"))
+        self.assertFalse(instructions.lego_instruction_image_url(
+            "https://imageresizer.prod.dbix.i.lego.com/products/pdf/60197/6247024.pdf"))
+        self.assertFalse(instructions.lego_instruction_image_url(
+            "https://imageresizer.prod.dbix.i.lego.com/other/6247024.png"))
+
+    def test_json_blob_fallback_when_the_page_has_no_clickable_link(self):
+        # Page intermédiaire : aucune ancre cliquable, mais l'état serveur
+        # gardé dans la page porte les livres, leurs numéros et leurs couvertures.
+        html = (
+            '<div id="instructions-list">rendue après hydratation</div>'
+            '{"__typename":"BuildingInstruction","isAdditionalInfoBooklet":false,'
+            '"sequence":{"__typename":"Sequence","total":"2","element":"2"},'
+            '"pdf":{"__typename":"PDF","coverImage":{"__typename":"CustomerServiceImage",'
+            '"src":"https://imageresizer.prod.dbix.i.lego.com/products/pdf/60197/6247024.png",'
+            '"alt":"Livre deux"},"pdfUrl":"https://assets.prod.dbix.i.lego.com/pdf/60197/6247024.pdf",'
+            '"fileSize":"0"}},'
+            '{"__typename":"BuildingInstruction","isAdditionalInfoBooklet":false,'
+            '"sequence":{"__typename":"Sequence","total":"2","element":"1"},'
+            '"pdf":{"__typename":"PDF","coverImage":{"__typename":"CustomerServiceImage",'
+            '"src":"https://imageresizer.prod.dbix.i.lego.com/products/pdf/60197/6257862.png",'
+            '"alt":"Livre un"},"pdfUrl":"https://assets.prod.dbix.i.lego.com/pdf/60197/6257862.pdf",'
+            '"fileSize":"0"}}'
+        )
+        with patch.object(instructions, "fetch_instruction_page", return_value=html):
+            found = instructions.find_lego_instructions("60197-1")
+        self.assertEqual([manual["url"] for manual in found], [
+            "https://assets.prod.dbix.i.lego.com/pdf/60197/6257862.pdf",
+            "https://assets.prod.dbix.i.lego.com/pdf/60197/6247024.pdf",
+        ])
+        self.assertEqual([manual["position"] for manual in found], [0, 1])
+        self.assertEqual(
+            found[0]["image"],
+            "https://imageresizer.prod.dbix.i.lego.com/products/pdf/60197/6257862.png",
+        )
+        self.assertEqual(found[0]["title"], "Livre un")
+
+    def test_proposal_derives_its_cover_when_the_page_only_offers_box_art(self):
+        # 76428 : le bloc JSON ne porte que la boîte du set (imageresizer sous
+        # /legocdn/, pas une couverture de livret). La proposition doit alors
+        # dériver sa miniature du PDF comme la carte enregistrée, au lieu de
+        # laisser un carré vide avant le téléchargement.
+        html = (
+            '{"__typename":"BuildingInstruction","isAdditionalInfoBooklet":false,'
+            '"sequence":{"__typename":"Sequence","total":"1","element":"1"},'
+            '"pdf":{"__typename":"PDF","coverImage":{"__typename":"CustomerServiceImage",'
+            '"src":"https://imageresizer.prod.dbix.i.lego.com/legocdn/live/cdn/cs/catalog/assets/blt8ff71dbf8e648ead/1/76428_Box1_v29.png",'
+            '"alt":"La cabane de Hagrid"},"pdfUrl":"https://assets.prod.dbix.i.lego.com/pdf/76428/6507125.pdf",'
+            '"fileSize":"0"}}'
+        )
+        with patch.object(instructions, "fetch_instruction_page", return_value=html):
+            found = instructions.find_lego_instructions("76428-1")
+        self.assertEqual(len(found), 1)
+        self.assertEqual(
+            found[0]["image"],
+            "https://assets.prod.dbix.i.lego.com/pdf/76428/6507125.png",
+        )
+
+    def test_locale_fallback_when_the_first_locale_page_is_empty(self):
+        calls = []
+
+        def fake_page(number, locale):
+            calls.append(locale)
+            if locale == "fr-fr":
+                return "<html><body>page intermédiaire</body></html>"
+            return '<a href="https://assets.prod.dbix.i.lego.com/pdf/60197/6247024.pdf">Télécharger</a>'
+
+        with patch.object(instructions, "fetch_instruction_page", side_effect=fake_page):
+            found = instructions.find_lego_instructions("60197-1")
+        self.assertEqual(calls, ["fr-fr", "en-us"])
+        self.assertEqual(len(found), 1)
+
+    def test_transient_failure_is_retried_on_the_same_locale(self):
+        # Une coupure transitoire ne vide pas la recherche : la page est reprise.
+        calls = []
+
+        class FakeResponse(io.BytesIO):
+            headers = {}
+
+        class FakeOpener:
+            def open(self, request, timeout):
+                calls.append(request.full_url)
+                if len(calls) == 1:
+                    raise urllib.error.URLError("coupure")
+                return FakeResponse(
+                    b'<a href="https://assets.prod.dbix.i.lego.com/pdf/60197/6247024.pdf">x</a>'
+                )
+
+        with patch.object(legolist.urllib.request, "build_opener", return_value=FakeOpener()):
+            found = instructions.find_lego_instructions("60197-1")
+        self.assertEqual(len(calls), 2)
+        self.assertTrue(
+            all(url.endswith("/fr-fr/service/building-instructions/60197") for url in calls)
+        )
+        self.assertEqual(len(found), 1)
+
+    def test_every_locale_failing_raises_the_service_error(self):
+        def fake_page(number, locale):
+            raise urllib.error.URLError("coupure")
+
+        with patch.object(instructions, "fetch_instruction_page", side_effect=fake_page):
+            with self.assertRaises(RuntimeError):
+                instructions.find_lego_instructions("60197-1")
+
+    def test_saved_dbix_manual_shows_its_cover_in_the_card(self):
+        set_id = self.add_set_and_part()
+        pdf = b"%PDF-1.4\nsample\n%%EOF"
+        self.client.post(
+            f"/sets/{set_id}/notices",
+            data={"csrf_token": "test-csrf-token", "notice": (io.BytesIO(pdf), "guide.pdf")},
+        )
+        with legolist.database() as connection:
+            connection.execute(
+                "UPDATE set_instructions SET source_url = ? WHERE set_num = ?",
+                ("https://assets.prod.dbix.i.lego.com/pdf/76895/6309071.pdf", "10312-1"),
+            )
+        page = self.client.get(f"/sets/{set_id}/notices").get_data(as_text=True)
+        self.assertIn(
+            'src="https://assets.prod.dbix.i.lego.com/pdf/76895/6309071.png"', page)
+        self.assertNotIn("instruction-cover-empty", page)
+
     def test_build_page_searches_after_display_and_marks_saved_notices(self):
         set_id = self.add_set_and_part()
         url = "https://www.lego.com/cdn/product-assets/product.bi.core.pdf/900.pdf"
@@ -196,6 +378,18 @@ class NoticesTests(SuiteTests):
         self.assertIn("2 notices enregistrées", results)
         page = self.client.get(f"/sets/{set_id}/notices").get_data(as_text=True)
         self.assertIn("Notice 900", page)
+
+    def test_notices_view_searches_automatically_when_nothing_saved(self):
+        set_id = self.add_set_and_part()
+        with patch.object(
+            instructions, "find_lego_instructions", side_effect=AssertionError("différée")
+        ):
+            page = self.client.get(f"/sets/{set_id}/notices").get_data(as_text=True)
+        # Aucun livre enregistré : la recherche LEGO est confiée au navigateur
+        # dès l'ouverture de l'onglet — pas de clic requis pour voir ce que
+        # LEGO a. La recherche reste différée côté serveur.
+        self.assertIn('data-auto-search="1"', page)
+        self.assertIn("Rechercher les notices", page)
 
     def test_several_official_notices_offer_download_all(self):
         set_id = self.add_set_and_part()
@@ -500,6 +694,30 @@ class NoticesTests(SuiteTests):
         self.assertIn("prefetchInstructionCard", scripts)
         self.assertIn("PREFETCH_LIMIT_BYTES", scripts)
 
+    def test_viewer_loads_lazily_until_the_notices_view_opens(self):
+        set_id = self.add_set_and_part()
+        pdf = b"%PDF-1.4\n%%EOF"
+        self.client.post(
+            f"/sets/{set_id}/notices",
+            data={"csrf_token": "test-csrf-token", "notice": (io.BytesIO(pdf), "guide.pdf")},
+        )
+        with legolist.database() as connection:
+            notice_id = connection.execute("SELECT id FROM set_instructions").fetchone()["id"]
+        # Fiche ouverte sur les pièces : l'onglet « Notices » est fermé, le PDF
+        # n'est pas téléchargé — le cadre n'a qu'un data-src.
+        detail = self.client.get(f"/sets/{set_id}").get_data(as_text=True)
+        self.assertIn(
+            f'title="Notice guide.pdf" data-src="/sets/{set_id}/notices/{notice_id}/pdf',
+            detail,
+        )
+        self.assertNotIn(f'title="Notice guide.pdf" src=', detail)
+        # Alias « Construire » : la vue Notices est ouverte, le cadre se charge.
+        alias = self.client.get(f"/sets/{set_id}/notices").get_data(as_text=True)
+        self.assertIn(
+            f'title="Notice guide.pdf" src="/sets/{set_id}/notices/{notice_id}/pdf',
+            alias,
+        )
+
     def test_instruction_tiles_stack_buttons_and_follow_the_theme(self):
         set_id = self.add_set_and_part()
         pdf = b"%PDF-1.4\n%%EOF"
@@ -520,8 +738,8 @@ class NoticesTests(SuiteTests):
         self.assertIn(".instruction-card-actions .button { width: 100%;", css)
         # Le lecteur reprend le fond du site, pas un noir plus sombre, et sa
         # boite est celle des autres panneaux de la page.
-        self.assertIn("padding: 14px; background: var(--panel)", css)
-        self.assertIn("background-color: var(--panel); color-scheme: dark; }", css)
+        self.assertIn("padding: 14px; background: var(--surface)", css)
+        self.assertIn("background-color: var(--surface); color-scheme: dark; }", css)
         # Le CSS ne vit plus que dans les feuilles : aucun gabarit n'ecrit de style.
         self.assertNotIn("<style", page)
         self.assertNotIn("<noscript", page)

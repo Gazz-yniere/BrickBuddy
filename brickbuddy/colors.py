@@ -181,6 +181,27 @@ LEGO_COLOR_HEX = {
 COLORS_WITHOUT_HEX = {"", "Figurine", "[No Color/Any Color]"}
 
 
+# Stickers : Rebrickable et BrickLink ne donnent pas de couleur réelle
+# (« [No Color/Any Color] », « Any Color »). À l'écran, plutôt que de se
+# cacher sous une couleur sans teinte, ils forment leur propre groupe sous
+# le nom « Sticker ».
+STICKER_LABEL = "Sticker"
+NO_COLOR_NAMES = {"", "[no color/any color]", "any color", "no color"}
+
+
+def is_sticker(part_name):
+    """Pièce sticker : son nom commence par « Sticker » (planche, sticker)."""
+    return (part_name or "").casefold().startswith("sticker")
+
+
+def effective_color_name(part_name, color_name):
+    """Nom de couleur servi au groupage et à l'affichage : un sticker sans
+    couleur réelle s'appelle « Sticker », les autres gardent leur nom."""
+    if is_sticker(part_name) and (color_name or "").casefold() in NO_COLOR_NAMES:
+        return STICKER_LABEL
+    return color_name
+
+
 
 # Couleurs saisies à la main en français : elles ramènent le nom officiel Rebrickable.
 FRENCH_COLOR_ALIASES = {

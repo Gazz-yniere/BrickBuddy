@@ -1,8 +1,11 @@
 """Écrans : accueil, pièces, sets, inventaire, manquantes, vérification, paramètres."""
 from .. import auth
+from .. import bags
+from .. import categories
 from .. import colors
 from .. import dashboard
 from .. import db
+from .. import instructions
 from .. import inventory
 from .. import prices
 from .. import rates
@@ -157,6 +160,9 @@ def pieces_page():
 @app.get("/sets")
 def sets_page():
     search = request.args.get("q", "").strip()
+    # Les sets déjà en collection sans sachet enregistré sont vérifiés en
+    # arrière-plan (une fois par set et par jour), comme la relève des prix.
+    bags.request_bag_check()
     params = []
     # Le numéro d'exemplaire se calcule une fois par set, pas une fois par pièce :
     # deux sous-requêtes corrélées par ligne de pièce rendaient « Mes sets » lent.
@@ -190,6 +196,13 @@ def sets_page():
                 "SELECT set_num, COUNT(*) AS total FROM set_instructions GROUP BY set_num"
             ).fetchall()
         }
+        # Idem pour les sachets : stockes par reference, partages entre exemplaires.
+        bag_counts = {
+            row["set_num"]: row["total"]
+            for row in connection.execute(
+                "SELECT set_num, COUNT(*) AS total FROM set_bags GROUP BY set_num"
+            ).fetchall()
+        }
     sets = {}
     for row in rows:
         # Les pièces sont chargées à l'ouverture de la carte (voir set_parts_fragment).
@@ -209,6 +222,7 @@ def sets_page():
     theme_groups = {}
     for set_item in sets.values():
         set_item["instruction_count"] = instruction_counts.get(set_item["set_num"], 0)
+        set_item["bag_count"] = bag_counts.get(set_item["set_num"], 0)
         theme_groups.setdefault(set_item["theme_name"], []).append(set_item)
     return render_template(
         "sets.html",
@@ -229,54 +243,378 @@ def sets_page():
 
 
 
-@app.get("/sets/<int:set_id>/pieces")
-def set_parts_fragment(set_id):
-    """Pièces d'un set, chargées quand on déplie sa carte dans « Mes sets »."""
-    with db.database() as connection:
-        set_row = connection.execute(
-            """
-            SELECT s.id, s.set_num, s.title,
-                   COALESCE(SUM(p.quantity), 0) AS total,
-                   COALESCE(SUM(p.missing_quantity), 0) AS missing
-            FROM sets s LEFT JOIN set_parts p ON p.set_id = s.id
-            WHERE s.id = ? AND s.in_collection = 1
-            GROUP BY s.id
-            """,
-            (set_id,),
-        ).fetchone()
-        if set_row is None:
-            abort(404)
-        part_rows = connection.execute(
-            """
-            SELECT id AS part_id, part_num, part_name, color_id, color_name,
-                   quantity, missing_quantity, image_url, item_type
-            FROM set_parts WHERE set_id = ?
-            ORDER BY color_name COLLATE NOCASE, part_name COLLATE NOCASE
-            """,
-            (set_id,),
-        ).fetchall()
-        images = set_gallery.load_images(connection, set_row["set_num"])
-        if not images:
-            # Première ouverture : on tente la fiche LEGO, puis on met en cache.
-            # Un échec réseau reste silencieux et sera retenté plus tard.
-            try:
-                found = set_gallery.fetch_official_images(set_row["set_num"])
-            except RuntimeError:
-                found = []
-            if found:
-                set_gallery.remember_images(connection, set_row["set_num"], found)
-                images = found
+def _part_family(part_num):
+    """Famille d'une référence LEGO : la référence privée de ses lettres de
+    variante. « 4079b » et « 4079 » partagent la famille « 4079 » ; les
+    sources (Bricks Per Bag, Rebrickable, BrickLink) désignent la même pièce
+    avec ou sans lettre de variante (« Seat / Chair 2 x 2 » contre « … with
+    Center Sprue Mark », « Equipment Wand Sprue » contre « … [Individual] »)."""
+    base = str(part_num)
+    while len(base) > 1 and base[-1].isalpha():
+        base = base[:-1]
+    return base
+
+
+def _match_part(part, by_key, by_color, by_num, by_family):
+    """Rapproche une pièce de sachet d'une pièce du set ou d'un composant.
+
+    Trois étages stricts — référence + couleur, groupe de couleurs, référence
+    seule quand elle est unique — puis un étage de famille : quand les deux
+    sources désignent la même pièce avec des références de variante
+    différentes, la famille (référence sans ses lettres de fin) les réunit,
+    avec la même contrainte de couleur. Renvoie la pièce appariée ou None.
+    """
+    match = by_key.get((part["part_num"], part["color_id"]))
+    if match is not None:
+        return match
+    candidates = by_color.get(
+        (part["part_num"], colors.color_group_key(part["color_name"])), []
+    )
+    if len(candidates) == 1:
+        return candidates[0]
+    candidates = by_num.get(part["part_num"], [])
+    if len(candidates) == 1:
+        return candidates[0]
+    family = _part_family(part["part_num"])
+    candidates = [
+        candidate for candidate in by_family.get(family, [])
+        if candidate["color_id"] == part["color_id"]
+    ]
+    if len(candidates) == 1:
+        return candidates[0]
+    candidates = [
+        candidate for candidate in by_family.get(family, [])
+        if colors.color_group_key(candidate["color_name"])
+        == colors.color_group_key(part["color_name"])
+    ]
+    if len(candidates) == 1:
+        return candidates[0]
+    candidates = by_family.get(family, [])
+    if len(candidates) == 1:
+        return candidates[0]
+    return None
+
+
+def _bag_part_sort_key(part, bag_sort):
+    """Ordre des pièces d'un sachet : les mêmes règles que tous les écrans —
+    la référence identifie la pièce, toutes ses couleurs restent côte à
+    côte. Tri type : famille de la pièce (pièce du set, composant de
+    figurine, hors inventaire) puis référence. Tri couleur : groupe de
+    couleurs puis référence."""
+    owned = part.get("set_part")
+    component = part.get("minifig_component")
+    source = owned or component or part
+    name = str(part["part_name"]).casefold()
+    reference = str(part["part_num"])
+    color_key = colors.color_group_key(source.get("color_name") or "")
+    if bag_sort == "type":
+        if component is not None or (owned and owned.get("item_type") == "minifig"):
+            rank = 1
+        elif owned is not None:
+            rank = 0
+        else:
+            rank = 2
+        return (rank, reference, name, color_key)
+    return (color_key, reference, name)
+
+
+
+
+
+def _set_piece_data(connection, set_id, only_collected=True, bag_sort="color"):
+    """Pièces et sachets d'un set, résolus l'un contre l'autre.
+
+    Renvoie (set_item, bags). Chaque pièce de sachet retrouve sa carte de set
+    par référence + couleur, puis par groupe de couleurs, puis par référence
+    seule quand elle est unique, puis par **famille de référence** (la
+    référence privée de ses lettres de variante : « 4079 » contre « 4079b ») ;
+    les pièces de sachet qui n'existent pas dans l'inventaire rejoignent la
+    liste des pièces, sinon elles y manqueraient. Les composants des
+    figurines vivent dans `minifig_parts`, pas dans `set_parts` : une pièce de
+    sachet qui est un composant de figurine est donc rapprochée des
+    composants du set (mêmes étages), sinon elle dupliquerait la tuile déjà
+    suivie dans le panneau de la figurine.
+    `only_collected=False` ouvre la fiche aux sets seulement recherchés (le
+    bouton « Construire » de « Pièces à réunir » les mène à leur fiche).
+    """
+    collected_clause = " AND s.in_collection = 1" if only_collected else ""
+    set_row = connection.execute(
+        """
+        SELECT s.id, s.set_num, s.title, s.set_image_url, s.year, s.theme_name,
+               s.in_gathering, s.in_collection,
+               (SELECT COUNT(*) FROM sets c WHERE c.set_num = s.set_num) AS copy_count,
+               (SELECT COUNT(*) FROM sets c WHERE c.set_num = s.set_num AND c.id <= s.id) AS copy_number,
+               COALESCE(SUM(p.quantity), 0) AS total,
+               COALESCE(SUM(p.missing_quantity), 0) AS missing
+        FROM sets s LEFT JOIN set_parts p ON p.set_id = s.id
+        WHERE s.id = ?""" + collected_clause + """
+        GROUP BY s.id
+        """,
+        (set_id,),
+    ).fetchone()
+    if set_row is None:
+        return None, None
+    part_rows = connection.execute(
+        """
+        SELECT id AS part_id, part_num, part_name, color_id, color_name,
+               quantity, missing_quantity, image_url, item_type
+        FROM set_parts WHERE set_id = ?
+        ORDER BY color_name COLLATE NOCASE, part_name COLLATE NOCASE
+        """,
+        (set_id,),
+    ).fetchall()
     set_item = dict(set_row)
     set_item["parts"] = []
     for row in part_rows:
         part = dict(row)
+        # Sticker : sa couleur sans teinte devient le groupe « Sticker ».
+        part["color_name"] = colors.effective_color_name(part["part_name"], part["color_name"])
         # Graphies multiples d'une même couleur : une seule carte dans la liste du set.
         part["color_label"] = colors.color_group_label(part["color_name"])
         part["color_key"] = colors.color_group_key(part["color_name"])
         set_item["parts"].append(part)
+    set_bags = bags.load_bags(connection, set_row["set_num"])
+    by_key = {}
+    by_color = {}
+    by_num = {}
+    by_family = {}
+    for part in set_item["parts"]:
+        by_key[(part["part_num"], part["color_id"])] = part
+        by_color.setdefault((part["part_num"], part["color_key"]), []).append(part)
+        by_num.setdefault(part["part_num"], []).append(part)
+        by_family.setdefault(_part_family(part["part_num"]), []).append(part)
+    # Composants des figurines du set : la même chaîne de rapprochement que
+    # pour les pièces de set, car une pièce de sachet peut être un cheveu, un
+    # torse ou une jambe de figurine plutôt qu'une pièce de l'inventaire.
+    comp_by_key = {}
+    comp_by_color = {}
+    comp_by_num = {}
+    comp_by_family = {}
+    for fig_parts in (
+        inventory.get_gathering_minifig_parts_map(set_id).get(set_id) or {}
+    ).values():
+        for comp in fig_parts:
+            comp["color_name"] = colors.effective_color_name(comp["part_name"], comp["color_name"])
+            comp["color_label"] = colors.color_group_label(comp["color_name"])
+            comp_by_key.setdefault((comp["part_num"], comp["color_id"]), comp)
+            comp_by_color.setdefault(
+                (comp["part_num"], colors.color_group_key(comp["color_name"])), []
+            ).append(comp)
+            comp_by_num.setdefault(comp["part_num"], []).append(comp)
+            comp_by_family.setdefault(_part_family(comp["part_num"]), []).append(comp)
+    missing_from_inventory = {}
+    for bag in set_bags:
+        resolved = []
+        for row in bag["parts"]:
+            part = dict(row)  # les lignes SQLite ne se modifient pas
+            part["color_name"] = colors.effective_color_name(part["part_name"], part["color_name"])
+            match = _match_part(
+                part, by_key, by_color, by_num, by_family
+            )
+            component = None
+            if match is None:
+                component = _match_part(
+                    part, comp_by_key, comp_by_color, comp_by_num, comp_by_family
+                )
+            part["set_part"] = match
+            part["minifig_component"] = component
+            if match is None and component is None:
+                # Pièce connue des sachets mais absente de l'inventaire du set :
+                # elle rejoint la liste des pièces avec la quantité des sachets.
+                entry = missing_from_inventory.setdefault(
+                    (part["part_num"], part["color_id"]),
+                    {
+                        "part_id": None,
+                        "part_num": part["part_num"],
+                        "part_name": part["part_name"],
+                        "color_id": part["color_id"],
+                        "color_name": part["color_name"],
+                        "quantity": 0,
+                        "missing_quantity": None,
+                        "image_url": None,
+                        "item_type": None,
+                        "color_label": colors.color_group_label(part["color_name"]),
+                        "color_key": colors.color_group_key(part["color_name"]),
+                        "from_bags": True,
+                    },
+                )
+                entry["quantity"] += part["quantity"]
+            resolved.append(part)
+        bag["parts"] = resolved
+        bag["parts"].sort(key=lambda part: _bag_part_sort_key(part, bag_sort))
+    for entry in missing_from_inventory.values():
+        set_item["parts"].append(entry)
+    # Charte tri-couleur-type : chaque pièce porte le dossier qui la reçoit,
+    # quel que soit le tri — dossiers de couleurs, ou dossiers de types
+    # (catégories Rebrickable réelles, puis Figurines, Hors inventaire,
+    # Autres) quand le tri est « type ».
+    category_types = categories.category_types(
+        connection, [part["part_num"] for part in set_item["parts"]]
+    )
+    for part in set_item["parts"]:
+        (
+            part["type_key"],
+            part["type_label"],
+            part["type_glyph"],
+            part["type_order"],
+        ) = inventory.type_folder(part, category_types.get(part["part_num"]))
+        if bag_sort == "type":
+            part["group_key"] = part["type_key"]
+            part["group_label"] = part["type_label"]
+            part["group_glyph"] = part["type_glyph"]
+            part["group_hex"] = ""
+        else:
+            part["group_key"] = part["color_key"]
+            part["group_label"] = part["color_label"] or "Couleur inconnue"
+            part["group_glyph"] = ""
+            part["group_hex"] = colors.lego_color_hex(part["color_name"])
+    # Un seul ordre de tri pour tous les écrans : la référence identifie la
+    # pièce, toutes ses couleurs restent côte à côte.
+    set_item["parts"].sort(key=lambda part: inventory.part_sort_key(part, bag_sort))
+    # Charte tri-couleur-type : comme « Pièces à réunir », les pièces déjà
+    # trouvées glissent en fin de dossier au tri couleur ; au tri type,
+    # jamais — une pièce doit rester côte à côte toutes ses couleurs. Tri
+    # stable : l'ordre du tri défini survit dans chaque bloc.
+    if bag_sort != "type":
+        set_item["parts"].sort(key=lambda part: part["missing_quantity"] == 0)
+    # Dossiers dans l'ordre du tri : catégories Rebrickable par identifiant,
+    # ou couleurs alphabétiques figurines en dernier — les mêmes dossiers que
+    # les autres écrans. Jinja trierait les clés du groupby à la lettre, ce
+    # qui mélange les types.
+    grouped = {}
+    for part in set_item["parts"]:
+        grouped.setdefault(part["group_key"], []).append(part)
+    if bag_sort == "type":
+        keys = sorted(grouped, key=lambda key: grouped[key][0]["type_order"])
+    else:
+        keys = sorted(
+            grouped,
+            key=lambda key: (
+                grouped[key][0]["group_label"] == "Figurine",
+                grouped[key][0]["group_label"].casefold(),
+            ),
+        )
+    set_item["part_groups"] = [
+        {
+            "key": key,
+            "label": grouped[key][0]["group_label"],
+            "glyph": grouped[key][0]["group_glyph"],
+            "hex": grouped[key][0]["group_hex"],
+            "parts": grouped[key],
+        }
+        for key in keys
+    ]
+    return set_item, set_bags
+
+
+def _set_images(connection, set_num):
+    """Photos officielles en cache ; sinon on tente la fiche LEGO, en silence."""
+    images = set_gallery.load_images(connection, set_num)
+    if not images:
+        try:
+            found = set_gallery.fetch_official_images(set_num)
+        except RuntimeError:
+            found = []
+        if found:
+            set_gallery.remember_images(connection, set_num, found)
+            images = found
+    return images
+
+
+def _set_detail(set_id, forced_view=None):
+    """Rend la fiche d'un set (pièces, sachets, notices sur la même page).
+
+    `forced_view` force la vue initiale : l'alias « Construire »
+    (`/sets/<id>/notices`) ouvre l'onglet des notices. Les paramètres
+    `vue`, `notice`, `construire` et `rechercher` viennent de l'URL.
+    """
+    view_param = request.args.get("vue", "")
+    notice_id = request.args.get("notice", "")
+    search_requested = request.args.get("rechercher") == "1"
+    auto_search = request.args.get("construire") == "1"
+    bag_sort = request.args.get("bag_sort", "color")
+    with db.database() as connection:
+        set_item, set_bags = _set_piece_data(
+            connection, set_id, only_collected=False, bag_sort=bag_sort
+        )
+        if set_item is None:
+            abort(404)
+    manuals = instructions.saved_instructions(set_item["set_num"])
+    # Un set sans notice enregistrée est cherché chez LEGO à l'ouverture de
+    # l'onglet : l'utilisateur ne doit pas cliquer pour voir ce que LEGO a.
+    auto_search = auto_search or not manuals
+    selected = None
+    if notice_id:
+        selected = next((manual for manual in manuals if manual["id"] == notice_id), None)
+        if selected is None:
+            abort(404)
+    elif manuals:
+        selected = manuals[0]
+    # Flèches du carrousel : elles désignent la notice voisine, en faisant le
+    # tour du carrousel (la gauche ramène au dernier livre, la droite au premier).
+    selected_index = next(
+        (index for index, manual in enumerate(manuals) if manual == selected), 0
+    )
+    previous_manual = manuals[selected_index - 1] if len(manuals) > 1 else None
+    next_manual = manuals[(selected_index + 1) % len(manuals)] if len(manuals) > 1 else None
+    official = None
+    error = None
+    # La recherche LEGO n'est jamais appelée côté serveur sans demande : la
+    # page s'affiche immédiatement puis le navigateur lance la recherche.
+    if search_requested:
+        try:
+            official = instructions.find_lego_instructions(set_item["set_num"])
+            saved_urls = {manual["source_url"] for manual in manuals if manual["source_url"]}
+            for instruction in official:
+                instruction["saved"] = instruction["url"] in saved_urls
+        except (RuntimeError, ValueError) as exc:
+            error = str(exc)
+    with db.database() as connection:
+        set_item["instruction_count"] = connection.execute(
+            "SELECT COUNT(*) AS total FROM set_instructions WHERE set_num = ?",
+            (set_item["set_num"],),
+        ).fetchone()["total"]
+    initial_view = forced_view or (view_param if view_param in ("parts", "bags", "notices") else None)
+    open_view = initial_view or ("bags" if set_bags else "parts")
+    return render_template(
+        "set_detail.html",
+        set=set_item,
+        bags=set_bags,
+        set_views=True,
+        open_view=open_view,
+        initial_view=initial_view,
+        bag_sort=bag_sort,
+        minifig_parts=inventory.get_minifig_parts_map(),
+        minifig_parts_by_set=inventory.get_gathering_minifig_parts_map(set_id),
+        manuals=manuals,
+        selected=selected,
+        previous_manual=previous_manual,
+        next_manual=next_manual,
+        official=official,
+        search_error=error,
+        auto_search=auto_search,
+    )
+
+
+@app.get("/sets/<int:set_id>")
+def set_page(set_id):
+    """Fiche d'un set : pièces, sachets et notices sur la même page."""
+    return _set_detail(set_id)
+
+
+@app.get("/sets/<int:set_id>/pieces")
+def set_parts_fragment(set_id):
+    """Pièces d'un set, chargées quand on déplie sa carte dans « Mes sets »."""
+    bag_sort = request.args.get("bag_sort", "color")
+    with db.database() as connection:
+        set_item, set_bags = _set_piece_data(connection, set_id, bag_sort=bag_sort)
+        if set_item is None:
+            abort(404)
+        images = _set_images(connection, set_item["set_num"])
     return render_template(
         "_set_parts.html",
         set=set_item,
+        bags=set_bags,
         minifig_parts=inventory.get_minifig_parts_map(),
         # Pièces des figurines de ce set, avec leur reste à trouver : le même
         # composant que « Pièces à réunir ».
@@ -296,9 +634,15 @@ def inventory_page():
     origin_filter = request.args.get("origin", "all").strip()
     if origin_filter not in {"all", "stock", "sets", "reserved", "mixed"}:
         origin_filter = "all"
+    sort_by = request.args.get("sort", "color")
+    if sort_by not in {"color", "type"}:
+        sort_by = "color"
 
     with db.database() as connection:
         owned = inventory.get_owned_parts(connection)
+        category_types = categories.category_types(
+            connection, [part["part_num"] for part in owned.values()]
+        )
 
         matched_keys = set()
         if search:
@@ -319,17 +663,18 @@ def inventory_page():
         stock_colors = {}
         for row in connection.execute(
             """
-            SELECT color_id, color_name FROM stock_parts
+            SELECT part_name, color_id, color_name FROM stock_parts
             UNION
-            SELECT color_id, color_name FROM set_parts
+            SELECT part_name, color_id, color_name FROM set_parts
             """
         ).fetchall():
+            color_name = colors.effective_color_name(row["part_name"], row["color_name"])
             entry = stock_colors.setdefault(
-                colors.color_group_key(row["color_name"]),
+                colors.color_group_key(color_name),
                 {
                     "color_id": int(row["color_id"] or 0),
-                    "color_name": colors.official_color_name(row["color_name"]),
-                    "label": colors.color_group_label(row["color_name"]),
+                    "color_name": colors.official_color_name(color_name),
+                    "label": colors.color_group_label(color_name),
                 },
             )
             # Un color_id connu prend le dessus sur une saisie manuelle sans identifiant.
@@ -365,6 +710,7 @@ def inventory_page():
     needle = search.casefold()
     parts = []
     for part in owned.values():
+        part["color_name"] = colors.effective_color_name(part["part_name"], part["color_name"])
         if not matches_origin(part):
             continue
         if needle:
@@ -380,22 +726,23 @@ def inventory_page():
         if color_key and colors.color_group_key(part["color_name"]) != color_key:
             continue
         part["color_label"] = colors.color_group_label(part["color_name"])
+        part["color_key"] = colors.color_group_key(part["color_name"])
+        (
+            part["type_key"],
+            part["type_label"],
+            part["type_glyph"],
+            part["type_order"],
+        ) = inventory.type_folder(part, category_types.get(part["part_num"]))
         parts.append(part)
 
-    # Une couleur enregistrée sous deux graphies (Rebrickable, saisie manuelle) fait une seule carte.
-    color_groups = {}
-    for part in parts:
-        group = color_groups.setdefault(
-            colors.color_group_key(part["color_name"]),
-            {"name": part["color_label"], "parts": [], "quantity": 0},
-        )
-        group["parts"].append(part)
-        group["quantity"] += part["total"]
-
-    groups = sorted(
-        color_groups.values(),
-        key=lambda group: (group["name"] == "Figurine", group["name"].casefold()),
-    )
+    # Charte tri-couleur-type : un seul ordre de tri pour tous les écrans —
+    # la référence identifie la pièce, toutes ses couleurs restent côte à
+    # côte ; dossiers de catégories Rebrickable réelles au tri type,
+    # dossiers de couleurs (figurines en dernier) au tri couleur.
+    parts.sort(key=lambda part: inventory.part_sort_key(part, sort_by))
+    groups = inventory.group_parts(parts, sort_by, quantity_key="total")
+    if sort_by == "color":
+        groups.sort(key=lambda group: (group["name"] == "Figurine", group["name"].casefold()))
 
     menu_colors = colors.color_options(
         {part["color_name"] for part in owned.values()}
@@ -408,6 +755,7 @@ def inventory_page():
         color_filter=colors.official_color_name(color_filter),
         search=search,
         origin_filter=origin_filter,
+        sort_by=sort_by,
         total_quantity=sum(part["total"] for part in parts),
         stock_quantity=sum(part["stock_qty"] for part in parts),
         set_quantity=sum(part["set_qty"] for part in parts),

@@ -1,5 +1,6 @@
 /* ============================================================
-   « Inventaire » : compteurs, chips d'origine, cartes de pièce, vrac
+   « Inventaire » : compteurs, chips d'origine, cartes de pièce, vrac.
+   Les coques (tuile encastrée, carte) viennent de components.css.
    ============================================================ */
 
 /* Tuiles de compteurs réutilisables (inventaire, vérification, accueil) */
@@ -9,55 +10,54 @@
 .stats-row .stat-tile-note { flex: 1 1 220px; width: auto; max-width: none; }
 /* La tuile « valeur estimée » est plus longue : le bloc s'élargit pour elle. */
 .inv-stats:has(.stat-tile-price) { max-width: 420px; }
-.stat-tile { display: flex; flex-direction: column; gap: 2px; padding: 9px 11px; border: 1px solid var(--tile-line); border-radius: 9px; background: var(--field-bg); }
-.stat-tile strong { color: var(--ink); font: 700 19px var(--font-display); letter-spacing: -.4px; white-space: nowrap; }
-.stat-tile span { color: var(--muted-strong); font-size: 11px; }
-.stat-tile-price strong { color: var(--price-ink); font-size: 16px; letter-spacing: -.6px; }
+.stat-tile { display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; }
+.stat-tile strong { color: var(--ink); font: 700 var(--fs-18) var(--font-display); letter-spacing: -.4px; white-space: nowrap; }
+.stat-tile span { color: var(--muted); font-size: var(--fs-11); }
+.stat-tile-price strong { color: var(--ok); font-size: var(--fs-18); letter-spacing: -.6px; }
 /* Tuile de compte rendu des prix : même forme que les compteurs, texte court */
 .stat-tile-note { width: 100%; max-width: 420px; }
-.stat-tile-note strong { color: var(--price-ink); font: 600 13px var(--font-display); letter-spacing: 0; }
+.stat-tile-note strong { color: var(--ok); font: 600 var(--fs-14) var(--font-display); letter-spacing: 0; }
 
 .intro-side { display: flex; flex: 0 0 auto; flex-direction: column; align-items: flex-end; gap: 10px; margin-bottom: 18px; min-width: 0; max-width: 100%; }
 .intro-side .button { width: fit-content; }
-.origin-legend { margin: 6px 0 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
+.origin-legend { margin: 6px 0 0; color: var(--muted); font-size: var(--fs-11); line-height: 1.5; }
 
 /* Cartes de pièce : chaque emplacement (sets / vrac / réservé) sur sa ligne */
-.inventory-colors { display: grid; gap: 12px; }
-.inventory-parts { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); align-items: start; gap: 5px; padding: 5px; border-top: 1px solid var(--line); }
+.inventory-parts { display: grid; grid-template-columns: repeat(auto-fill, minmax(164px, 1fr)); align-items: start; gap: 5px; padding: 5px; border-top: 1px solid var(--line); }
 .inventory-part-card > .minifig-parts { flex: 0 0 100%; width: 100%; margin-top: 8px; }
-.inventory-part-quantity { color: var(--ink); font: 700 16px var(--font-display); white-space: nowrap; }
+.inventory-part-quantity { color: var(--ink); font: 700 var(--fs-18) var(--font-display); white-space: nowrap; }
 
-.part-alloc { display: flex; width: 100%; flex-direction: column; gap: 3px; margin-top: 5px; color: var(--muted); font-size: 11px; }
+.part-alloc { display: flex; width: 100%; flex-direction: column; gap: 3px; margin-top: 5px; color: var(--muted); font-size: var(--fs-11); }
 .alloc-row { display: flex; min-width: 0; align-items: center; gap: 4px; white-space: nowrap; }
-.alloc-label { flex: 0 0 auto; padding: 1px 4px; border-radius: 4px; color: var(--muted-strong); background: var(--panel-deep); font-size: 9px; font-weight: 800; letter-spacing: .3px; text-transform: uppercase; }
-.alloc-sets .alloc-label { color: var(--accent-ink); background: var(--accent-deep); }
-.alloc-stock .alloc-label { padding: 0; color: var(--ink); font-size: 12px; font-weight: 400; letter-spacing: 0; text-transform: none; background: transparent; }
-.alloc-reserved .alloc-label { color: var(--purple); background: var(--accent-bg); }
-.alloc-price .alloc-label { color: var(--found-ink); background: var(--found-bg); }
-.alloc-price .alloc-value strong { color: var(--price-ink); }
+/* Libellés d'emplacement : neutres, seule la valeur porte la teinte. */
+.alloc-label { flex: 0 0 auto; padding: 1px 4px; border-radius: var(--pill); color: var(--muted); background: var(--bg); font-size: var(--fs-11); font-weight: 800; letter-spacing: .3px; text-transform: uppercase; }
+.alloc-sets .alloc-label { color: var(--muted); background: var(--bg); }
+.alloc-stock .alloc-label { padding: 0; color: var(--ink); font-size: var(--fs-12); font-weight: 400; letter-spacing: 0; text-transform: none; background: transparent; }
+.alloc-reserved .alloc-label { color: var(--muted); background: var(--bg); }
+.alloc-price .alloc-label { color: var(--muted); background: var(--bg); }
+.alloc-price .alloc-value strong { color: var(--ok); }
 .alloc-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 /* Stepper du vrac, intégré à sa ligne */
-.alloc-stock { flex-wrap: wrap; gap: 3px; }
-.stock-stepper { display: flex; min-width: 0; flex: 1 1 auto; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 3px; }
+.alloc-stock { flex-wrap: wrap; gap: 5px; }
+.stock-stepper { display: flex; min-width: 0; flex: 1 1 auto; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 5px; }
 .stock-buttons { display: flex; flex: 0 0 auto; gap: 3px; margin-left: auto; }
-.stock-qty { min-width: 15px; color: var(--ink); font: 700 15px var(--font-display); text-align: center; font-variant-numeric: tabular-nums; }
-/* Dans le vrac, les boutons ronds sont un peu plus petits que sur une carte de set */
-.stock-stepper .set-step-button { width: 34px; height: 34px; font-size: 22px; }
+.stock-qty { min-width: 15px; color: var(--ink); font: 700 var(--fs-18) var(--font-display); text-align: center; font-variant-numeric: tabular-nums; }
+/* Dans le vrac, les boutons ronds suivent le pas compact des autres rangées. */
+.stock-stepper .set-step-button { width: var(--step-size); height: var(--step-size); }
 .stock-step-form, .stock-add-form { display: contents; margin: 0; }
 
-/* Panneau d'ajout de vrac : un bouton qui se déplie sur sa propre carte.
-   Il est plein largeur, comme les autres appels de la colonne. */
-.add-stock-panel { width: 100%; padding: 12px 14px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
-.add-stock-panel h2 { margin: 0 0 10px; font: 600 13px var(--font-display); }
+/* Panneau d'ajout de vrac : un bouton qui se déplie sur sa propre carte. */
+.add-stock-panel { width: 100%; padding: 12px 16px 16px; }
+.add-stock-panel h2 { margin: 0 0 10px; font: 600 var(--fs-14) var(--font-display); }
 .add-stock-form { padding: 0; }
 /* L'essentiel tient sur une ligne ; les champs utiles mais rares restent visibles. */
-.stock-quick-row { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
-.stock-quick-row label, .stock-optional-row label { display: grid; gap: 4px; color: var(--muted-strong); font-size: 11px; font-weight: 700; }
+.stock-quick-row { display: flex; flex-wrap: wrap; align-items: end; gap: 6px; }
+.stock-quick-row label, .stock-optional-row label { display: grid; gap: 4px; color: var(--muted); font-size: var(--fs-11); font-weight: 700; }
 .stock-quick-row label:first-child { flex: 1 1 120px; }
 .stock-quick-row label:nth-child(2) { flex: 0 0 68px; }
 .stock-quick-row .select-label { flex: 1 1 130px; }
-.stock-quick-row > button { flex: 0 0 auto; min-height: 36px; }
-.stock-optional-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.stock-quick-row > button { flex: 0 0 auto; min-height: var(--btn-h); }
+.stock-optional-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
 .stock-optional-row label { flex: 1 1 170px; }
-.stock-optional-row small { color: var(--muted); font-size: 10px; font-weight: 400; }
+.stock-optional-row small { color: var(--muted); font-size: var(--fs-11); font-weight: 400; }

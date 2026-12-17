@@ -141,7 +141,7 @@ class AccueilTests(SuiteTests):
         self.add_stock_part("3003", color_id=4, quantity=7)
 
         page = self.client.get("/").get_data(as_text=True)
-        self.assertEqual(page.count('class="dash-card"'), 6)
+        self.assertEqual(page.count('class="dash-card"'), 7)
         self.assertIn("<strong>1</strong><span>sets différents</span>", page)
         self.assertIn("<strong>4</strong><span>pièces à trouver</span>", page)
         self.assertIn("<strong>7</strong><span>en vrac</span>", page)
@@ -517,5 +517,5 @@ class AccueilTests(SuiteTests):
         self.assertIn('classList.add("is-hidden")', charts)
         self.assertIn('classList.remove("is-hidden")', charts)
         css = self.client.get("/static/css/dashboard.css").get_data(as_text=True)
-        self.assertIn("font-size: 12px", css)
+        self.assertIn("font-size: var(--fs-12)", css)
         self.assertIn(".dash-chart-center.is-hidden", css)

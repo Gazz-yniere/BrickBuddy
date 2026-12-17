@@ -99,10 +99,12 @@ async function runInstructionSearch(link) {
       status.textContent = "";
     }
     cleanInstructionSearchUrl();
+    return true;
   } catch {
     if (status) {
       status.textContent = "Recherche impossible. Réessaie dans un instant.";
     }
+    return false;
   } finally {
     instructionSearchInFlight = false;
     instructionSearchRoot.removeAttribute("aria-busy");
@@ -135,7 +137,20 @@ function autoSearchInstructions() {
     return;
   }
   window.requestAnimationFrame(() => {
-    runInstructionSearch(instructionSearchRoot.querySelector("[data-search-instructions]"));
+    // Une coupure réseau au premier essai ne doit pas laisser le panneau vide :
+    // la recherche automatique se repasse une fois, puis le bouton reste là.
+    runInstructionSearch(
+      instructionSearchRoot.querySelector("[data-search-instructions]"),
+    ).then((ok) => {
+      if (ok || !instructionSearchRoot) {
+        return;
+      }
+      window.setTimeout(() => {
+        runInstructionSearch(
+          instructionSearchRoot.querySelector("[data-search-instructions]"),
+        );
+      }, 1500);
+    });
   });
 }
 
@@ -206,6 +221,25 @@ function watchViewer(shell, viewer) {
   viewerWatches.set(shell, timer);
 }
 
+// Lecteur paresseux : tant que l'onglet « Notices » est fermé, le cadre n'a
+// qu'un data-src ; le PDF n'est téléchargé qu'à l'ouverture de la vue, pour
+// ne pas faire attendre un livre que personne ne lit.
+function maybeLoadViewer(shell) {
+  const viewer = shell.querySelector("iframe.instruction-viewer");
+  if (!(viewer instanceof HTMLIFrameElement) || viewer.src || !viewer.dataset.src) {
+    return;
+  }
+  if (shell.offsetParent === null) {
+    return; // vue fermée : on attend d'être montré
+  }
+  viewer.src = viewer.dataset.src;
+  watchViewer(shell, viewer);
+}
+
+function loadVisibleViewers() {
+  document.querySelectorAll("[data-pdf-viewer]").forEach(maybeLoadViewer);
+}
+
 document.querySelectorAll("[data-pdf-viewer]").forEach((shell) => {
   const viewer = shell.querySelector("iframe");
   if (!(viewer instanceof HTMLIFrameElement)) {
@@ -216,8 +250,20 @@ document.querySelectorAll("[data-pdf-viewer]").forEach((shell) => {
     viewerWatches.delete(shell);
     markViewerLoaded(shell);
   });
-  watchViewer(shell, viewer);
+  if (viewer.src) {
+    watchViewer(shell, viewer);
+  } else {
+    maybeLoadViewer(shell);
+  }
 });
+
+document.addEventListener("click", (event) => {
+  const button = event.target.closest?.("[data-set-view-button]");
+  if (button && button.dataset.setViewButton === "notices") {
+    loadVisibleViewers();
+  }
+});
+document.addEventListener("page-updated", loadVisibleViewers);
 
 function showInstructionPdf(card) {
   const band = document.querySelector(".instruction-viewer-band");

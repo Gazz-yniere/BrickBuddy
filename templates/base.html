@@ -7,6 +7,8 @@
   <title>{% block title %}Brick Buddy{% endblock %} · LEGO</title>
   <link rel="icon" type="svg+xml" href="{{ url_for('static', filename='favicon.svg', v=asset_version('favicon.svg')) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/fonts.css', v=asset_version('css/fonts.css')) }}">
+  {# Icônes Material Design Icons, vendored en local (static/vendor/mdi). #}
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/mdi/css/materialdesignicons.min.css', v=asset_version('vendor/mdi/css/materialdesignicons.min.css')) }}">
   {# Une feuille par souci, dans cet ordre : tokens, squelette, socle, composants, écrans, puis les largeurs. #}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/variables.css', v=asset_version('css/variables.css')) }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/critical.css', v=asset_version('css/critical.css')) }}">
@@ -34,30 +36,30 @@
   <div class="app-shell">
     <aside class="sidebar">
       <a class="brand" href="{{ url_for('index') }}"><span class="brand-mark">B</span><span>brick<span class="brand-light">buddy</span></span></a>
-      <button class="nav-toggle" type="button" aria-label="Ouvrir le menu" aria-expanded="false" aria-controls="main-nav"><span aria-hidden="true">☰</span></button>
+      <button class="nav-toggle" type="button" aria-label="Ouvrir le menu" aria-expanded="false" aria-controls="main-nav"><span class="mdi mdi-menu" aria-hidden="true"></span></button>
       <nav class="main-nav" id="main-nav" aria-label="Navigation principale">
         <a class="nav-link {{ 'active' if request.endpoint == 'index' else '' }}" href="{{ url_for('index') }}">
-          <span class="nav-icon">⌂</span><span>Accueil</span>
+          <span class="nav-icon mdi mdi-home" aria-hidden="true"></span><span>Accueil</span>
         </a>
         <a class="nav-link {{ 'active' if request.endpoint == 'sets_page' else '' }}" href="{{ url_for('sets_page') }}">
-          <span class="nav-icon">▤</span><span>Mes sets</span><span class="nav-count" data-nav-count="sets">{{ nav_stats.set_count }}</span>
+          <span class="nav-icon mdi mdi-view-grid" aria-hidden="true"></span><span>Mes sets</span><span class="nav-count" data-nav-count="sets">{{ nav_stats.set_count }}</span>
         </a>
         <a class="nav-link {{ 'active' if request.endpoint == 'pieces_page' else '' }}" href="{{ url_for('pieces_page') }}">
-          <span class="nav-icon">▦</span><span>Pièces à réunir</span>
+          <span class="nav-icon mdi mdi-puzzle" aria-hidden="true"></span><span>Pièces à réunir</span>
         </a>
         <a class="nav-link {{ 'active' if request.endpoint == 'inventory_page' else '' }}" href="{{ url_for('inventory_page') }}">
-          <span class="nav-icon">▥</span><span>Inventaire</span>
+          <span class="nav-icon mdi mdi-archive" aria-hidden="true"></span><span>Inventaire</span>
         </a>
         <a class="nav-link {{ 'active' if request.endpoint == 'verify_set_page' else '' }}" href="{{ url_for('verify_set_page') }}">
-          <span class="nav-icon">✓</span><span>Vérifier un set</span>
+          <span class="nav-icon mdi mdi-clipboard-check-outline" aria-hidden="true"></span><span>Vérifier un set</span>
         </a>
         <a class="nav-link {{ 'active' if request.endpoint == 'missing_page' else '' }}" href="{{ url_for('missing_page') }}">
-          <span class="nav-icon">⌕</span><span>Pièces manquantes</span><span class="nav-count nav-count-alert" data-nav-count="missing">{{ nav_stats.missing_count }}</span>
+          <span class="nav-icon mdi mdi-magnify" aria-hidden="true"></span><span>Pièces manquantes</span><span class="nav-count nav-count-alert" data-nav-count="missing">{{ nav_stats.missing_count }}</span>
         </a>
       </nav>
       <div class="sidebar-bottom">
         <a class="nav-link {{ 'active' if request.endpoint == 'settings_page' else '' }}" href="{{ url_for('settings_page') }}">
-          <span class="nav-icon">⚙</span><span>Paramètres</span>
+          <span class="nav-icon mdi mdi-cog" aria-hidden="true"></span><span>Paramètres</span>
         </a>
         {# La déconnexion est la seule action qui recharge la page : data-static. #}
         <form action="{{ url_for('logout') }}" method="post" data-static>
@@ -93,19 +95,30 @@
       <h2 data-confirm-title>Confirmer le retrait</h2>
       <p data-confirm-message></p>
       <div class="confirm-dialog-actions">
-        <span class="confirm-dialog-icon" aria-hidden="true">!</span>
+        <span class="confirm-dialog-icon mdi mdi-alert-outline" aria-hidden="true"></span>
         <button class="button button-muted" value="cancel">Annuler</button>
         <button class="button button-danger" value="confirm" data-confirm-button>Retirer le set</button>
+      </div>
+    </form>
+  </dialog>
+  {# Popin d'info « aucun sachet » : ouverte par core.js quand la page est
+     reçue avec ?sachets=absents après une relève qui n'a rien trouvé. #}
+  <dialog class="info-dialog" id="info-dialog">
+    <form method="dialog" class="info-dialog-content">
+      <h2>Aucun sachet pour ce set</h2>
+      <p>Bricks Per Bag ne répertorie pas de sachets numérotés pour cette référence. Les pièces restent suivies dans la vue « Pièces ».</p>
+      <div class="info-dialog-actions">
+        <button class="button button-muted" value="cancel">Compris</button>
       </div>
     </form>
   </dialog>
   {# Une seule popin pour tous les carrousels de sets, hors de la zone remplacée. #}
   <dialog class="set-gallery-dialog" data-gallery-dialog>
     <div class="gallery-dialog-content">
-      <button class="gallery-dialog-close" type="button" data-gallery-close aria-label="Fermer">×</button>
-      <button class="button button-outline instruction-carousel-arrow" type="button" data-gallery-dialog-prev aria-label="Photo précédente en grand">←</button>
+      <button class="gallery-dialog-close" type="button" data-gallery-close aria-label="Fermer"><span class="mdi mdi-close" aria-hidden="true"></span></button>
+      <button class="button button-outline instruction-carousel-arrow" type="button" data-gallery-dialog-prev aria-label="Photo précédente en grand"><span class="mdi mdi-arrow-left" aria-hidden="true"></span></button>
       <img class="gallery-dialog-image" data-gallery-full src="" alt="Photo agrandie du set">
-      <button class="button button-outline instruction-carousel-arrow" type="button" data-gallery-dialog-next aria-label="Photo suivante en grand">→</button>
+      <button class="button button-outline instruction-carousel-arrow" type="button" data-gallery-dialog-next aria-label="Photo suivante en grand"><span class="mdi mdi-arrow-right" aria-hidden="true"></span></button>
     </div>
   </dialog>
 </body>

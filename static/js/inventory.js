@@ -133,7 +133,8 @@ function removeCompletedGatheringSet(setId) {
   if (summary) {
     const partCount = document.querySelectorAll(".color-groups .piece-card").length;
     const colorCount = document.querySelectorAll(".color-groups [data-color-group]").length;
-    summary.textContent = `${partCount} référence${partCount === 1 ? "" : "s"} · ${colorCount} couleur${colorCount === 1 ? "" : "s"}`;
+    const word = summary.dataset.groupWord || "couleur";
+    summary.textContent = `${partCount} référence${partCount === 1 ? "" : "s"} · ${colorCount} ${word}${colorCount === 1 ? "" : "s"}`;
   }
 }
 
@@ -184,9 +185,10 @@ function refreshInventoryTotals(group) {
     }
     const summary = heading.querySelector("[data-color-summary]");
     if (summary) {
+      const word = summary.dataset.groupWord || "couleur";
       summary.replaceChildren(
         document.createTextNode(
-          `${groups.length} couleur${groups.length === 1 ? "" : "s"} · `,
+          `${groups.length} ${word}${groups.length === 1 ? "" : "s"} · `,
         ),
       );
       const quantity = document.createElement("span");
@@ -241,6 +243,8 @@ document.addEventListener("click", (event) => {
   card.querySelector("a.candidate-select")?.click();
 });
 
+// Les tuiles de pièces ne se cliquent pas : sur « Pièces à réunir » comme
+// ailleurs, seuls les boutons ✓/−/+ de chaque ligne changent un comptage.
 document.addEventListener("submit", async (event) => {
   const form = event.target;
   if (!(form instanceof HTMLFormElement) || !form.matches(".set-status-form")) {
@@ -283,19 +287,26 @@ document.addEventListener("submit", async (event) => {
     }
 
     const isComplete = result.missing === 0;
-    const missingCount = form.querySelector(".set-missing-count");
-    missingCount.textContent = result.missing;
+    const card = form.closest(".part-tile");
     const missingLabel = `${result.missing} pièce${result.missing === 1 ? "" : "s"} manquante${result.missing === 1 ? "" : "s"}`;
     form.setAttribute("aria-label", missingLabel);
-    if (missingCount.hasAttribute("aria-label")) {
-      missingCount.setAttribute("aria-label", missingLabel);
+    const missingCount = form.querySelector(".set-missing-count");
+    if (missingCount) {
+      missingCount.textContent = result.missing;
+      if (missingCount.hasAttribute("aria-label")) {
+        missingCount.setAttribute("aria-label", missingLabel);
+      }
     }
-    const collectionCount = form.querySelector(".collection-part-count");
-    if (collectionCount) {
-      collectionCount.setAttribute("aria-label", `${missingLabel} sur ${result.quantity}`);
+    // Le comptant de la tuile (fiche du set) vit dans sa ligne de titre :
+    // même valeur que le formulaire, mise à jour ici.
+    const headingCount = card?.querySelector(".part-missing-total strong");
+    if (headingCount) {
+      headingCount.textContent = result.missing;
+      headingCount.classList.toggle("accent-found", isComplete);
+      headingCount.classList.toggle("accent-missing", !isComplete);
     }
     form.classList.toggle("is-complete", isComplete);
-    form.closest(".collection-part-card")?.classList.toggle("part-done", isComplete);
+    card?.classList.toggle("part-done", isComplete);
     form.querySelector('button[name="change"][value="-1"]').disabled = isComplete;
     form.querySelector('button[name="change"][value="1"]').disabled =
       result.missing === result.quantity;
@@ -304,7 +315,7 @@ document.addEventListener("submit", async (event) => {
       completeButton.disabled = isComplete;
     }
 
-    const pieceCard = form.closest(".piece-card");
+    const pieceCard = form.closest(".piece-card, .collection-part-card");
     if (result.gathering_complete && pieceCard) {
       removeCompletedGatheringSet(result.set_id);
     } else if (pieceCard) {
@@ -393,7 +404,7 @@ document.addEventListener("submit", async (event) => {
     updateMinifigComponent(form, result.missing_quantity);
     // La même carte de figurine vit sur « Pièces à réunir » (piece-card) et
     // dans le détail d'un set de « Mes sets » (collection-part-card).
-    const card = form.closest(".piece-card, .collection-part-card");
+    const card = form.closest(".part-tile");
     const isCollectionCard = card?.matches(".collection-part-card") ?? false;
     const parentForm = card?.querySelector(
       `.set-status-form[action$="/parts/${result.parent_id}/missing"]`,

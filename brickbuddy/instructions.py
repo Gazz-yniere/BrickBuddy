@@ -41,17 +41,23 @@ def check_instruction_csrf():
 def lego_instruction_url(url):
     try:
         parsed = urllib.parse.urlsplit(url)
-        return (
-            parsed.scheme == "https"
-            and parsed.hostname == "www.lego.com"
-            and parsed.port in (None, 443)
-            and not parsed.username
-            and not parsed.password
-            and parsed.path.startswith("/cdn/product-assets/product.bi.")
-            and parsed.path.lower().endswith(".pdf")
-            and not parsed.query
-            and not parsed.fragment
-        )
+        if (
+            parsed.scheme != "https"
+            or parsed.port not in (None, 443)
+            or parsed.username
+            or parsed.password
+            or parsed.query
+            or parsed.fragment
+            or not parsed.path.lower().endswith(".pdf")
+        ):
+            return False
+        # Deux CDN officiels hébergent les notices : l'ancien
+        # `www.lego.com/cdn/product-assets/product.bi.*` et le « dbix »
+        # `assets.prod.dbix.i.lego.com/pdf/<set>/<fichier>.pdf` où LEGO dépose
+        # désormais la plupart des livrets (ex. 75273). Les deux sont acceptés.
+        if parsed.hostname == "www.lego.com":
+            return parsed.path.startswith("/cdn/product-assets/product.bi.")
+        return parsed.hostname == "assets.prod.dbix.i.lego.com" and parsed.path.startswith("/pdf/")
     except ValueError:
         return False
 
@@ -60,14 +66,28 @@ def lego_instruction_url(url):
 def lego_instruction_image_url(url):
     try:
         parsed = urllib.parse.urlsplit(url)
+        if (
+            parsed.scheme != "https"
+            or parsed.port not in (None, 443)
+            or parsed.username
+            or parsed.password
+            or not parsed.path.lower().endswith((".png", ".jpg", ".jpeg", ".webp"))
+        ):
+            return False
+        # Deux CDN officiels hébergent aussi les couvertures : l'ancien
+        # `www.lego.com/cdn/product-assets/product.bi.core.img/…` et le « dbix »
+        # où le PNG porte le même chemin que le PDF (`/pdf/<set>/<fichier>.png`,
+        # vérifié 200 image/png pour 76895).
+        if parsed.hostname == "www.lego.com":
+            return parsed.path.startswith("/cdn/product-assets/product.bi.core.img/")
+        if parsed.hostname == "assets.prod.dbix.i.lego.com":
+            return parsed.path.startswith("/pdf/")
+        # La page service LEGO présente les couvertures via le redimensionneur
+        # dbix (`imageresizer.prod.dbix.i.lego.com/products/pdf/<set>/<f>.png`) :
+        # c'est l'adresse réellement servie aux cartes, elle vaut miniature.
         return (
-            parsed.scheme == "https"
-            and parsed.hostname == "www.lego.com"
-            and parsed.port in (None, 443)
-            and not parsed.username
-            and not parsed.password
-            and parsed.path.startswith("/cdn/product-assets/product.bi.core.img/")
-            and parsed.path.lower().endswith((".png", ".jpg", ".jpeg", ".webp"))
+            parsed.hostname == "imageresizer.prod.dbix.i.lego.com"
+            and parsed.path.startswith("/products/pdf/")
         )
     except ValueError:
         return False
@@ -169,25 +189,93 @@ class LegoPdfRedirectHandler(urllib.request.HTTPRedirectHandler):
 
 
 
+# Deux locales du service LEGO portent la même liste de notices ; l'une peut
+# renvoyer une page intermédiaire sans ancres pendant que l'autre rend la
+# liste complète. On les tente dans cet ordre.
+INSTRUCTION_LOCALES = ("fr-fr", "en-us")
+
+
+
+def fetch_instruction_page(number, locale):
+    """Page service LEGO d'une référence, avec une reprise sur erreur
+    transitoire : le service coupe parfois la première requête d'une série."""
+    url = f"https://www.lego.com/{locale}/service/building-instructions/{number}"
+    last_error = None
+    for _ in range(2):
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        try:
+            with urllib.request.build_opener(LegoPageRedirectHandler()).open(req, timeout=20) as response:
+                content = response.read(config.MAX_INSTRUCTION_PAGE_BYTES + 1)
+            if len(content) > config.MAX_INSTRUCTION_PAGE_BYTES:
+                raise ValueError("La réponse LEGO dépasse la taille autorisée.")
+            return content.decode("utf-8")
+        except (urllib.error.URLError, TimeoutError, http.client.HTTPException) as error:
+            last_error = error
+    raise last_error
+
+
+
+def json_instructions(content):
+    """Notices lues dans le blob JSON intégré à la page service.
+
+    Quand LEGO rend la liste sans ancres cliquables (page intermédiaire,
+    composant hydraté après coup), les livres restent lisibles dans l'état
+    serveur : chaque bloc `BuildingInstruction` porte son numéro de séquence,
+    son `pdfUrl` et la couverture de son livret.
+    """
+    found = []
+    for block in re.split(r'"__typename":\s*"BuildingInstruction"', content)[1:]:
+        pdf = re.search(r'"pdfUrl":\s*"(https://[^"]+\.pdf)"', block)
+        if not pdf or not lego_instruction_url(pdf.group(1)):
+            continue
+        element = re.search(r'"element":\s*"(\d+)"', block)
+        cover = re.search(r'"src":\s*"(https://[^"]+\.(?:png|jpg|jpeg|webp))"', block)
+        alt = re.search(r'"alt":\s*"([^"]*)"', block)
+        found.append({
+            "url": pdf.group(1),
+            "title": (alt.group(1) if alt else "")[:255],
+            "image": cover.group(1) if cover and lego_instruction_image_url(cover.group(1)) else "",
+            "position": int(element.group(1)) if element else len(found) + 1,
+        })
+    found.sort(key=lambda manual: manual["position"])
+    return [
+        dict(manual, position=index) for index, manual in enumerate(found)
+    ]
+
+
+
 def find_lego_instructions(set_num):
     if not config.external_requests_enabled():
         return []
     number = set_num.split("-", 1)[0]
     if not re.fullmatch(r"[0-9]{1,12}", number):
         raise ValueError("Cette référence ne permet pas de rechercher une notice LEGO automatiquement.")
-    url = f"https://www.lego.com/fr-fr/service/building-instructions/{number}"
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-    try:
-        with urllib.request.build_opener(LegoPageRedirectHandler()).open(req, timeout=20) as response:
-            content = response.read(config.MAX_INSTRUCTION_PAGE_BYTES + 1)
-        if len(content) > config.MAX_INSTRUCTION_PAGE_BYTES:
-            raise ValueError("La réponse LEGO dépasse la taille autorisée.")
+    reached = False
+    last_error = None
+    for locale in INSTRUCTION_LOCALES:
+        try:
+            content = fetch_instruction_page(number, locale)
+        except (urllib.error.URLError, TimeoutError, UnicodeError, ValueError, http.client.HTTPException) as error:
+            last_error = error
+            continue
+        reached = True
         parser = LegoInstructionParser()
-        parser.feed(content.decode("utf-8"))
-        return parser.instructions()
-    except (urllib.error.URLError, TimeoutError, UnicodeError, ValueError, http.client.HTTPException) as error:
-        app.logger.warning("Recherche des notices LEGO impossible : %s", error)
-        raise RuntimeError("Impossible de rechercher les notices LEGO. Réessaie plus tard.") from error
+        parser.feed(content)
+        links = parser.instructions()
+        if not links:
+            links = json_instructions(content)
+        if links:
+            # La page ne porte pas toujours la couverture du livret (76428 :
+            # seulement la boîte du set). La proposition dérive alors sa
+            # miniature du PDF comme la carte enregistrée, jamais de carré vide.
+            for link in links:
+                if not link["image"]:
+                    link["image"] = images.instruction_cover_url(link["url"])
+            return links
+    if not reached:
+        app.logger.warning("Recherche des notices LEGO impossible : %s", last_error)
+        raise RuntimeError("Impossible de rechercher les notices LEGO. Réessaie plus tard.") from last_error
+    return []
 
 
 

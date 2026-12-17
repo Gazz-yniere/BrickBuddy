@@ -86,6 +86,29 @@ def initialize_database():
                 source_position INTEGER,
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             );
+            CREATE TABLE IF NOT EXISTS set_bags (
+                set_num TEXT NOT NULL,
+                bag_number TEXT NOT NULL,
+                leftover INTEGER NOT NULL DEFAULT 0,
+                virtual INTEGER NOT NULL DEFAULT 0,
+                fetched_at REAL NOT NULL DEFAULT 0,
+                PRIMARY KEY (set_num, bag_number)
+            );
+            CREATE TABLE IF NOT EXISTS set_bag_parts (
+                set_num TEXT NOT NULL,
+                bag_number TEXT NOT NULL,
+                part_num TEXT NOT NULL,
+                color_id INTEGER NOT NULL DEFAULT 0,
+                color_name TEXT NOT NULL DEFAULT '',
+                quantity INTEGER NOT NULL CHECK(quantity > 0),
+                part_name TEXT NOT NULL DEFAULT '',
+                PRIMARY KEY (set_num, bag_number, part_num, color_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_set_bags_set_num ON set_bags(set_num);
+            CREATE TABLE IF NOT EXISTS set_bag_checks (
+                set_num TEXT PRIMARY KEY,
+                checked_at REAL NOT NULL DEFAULT 0
+            );
             CREATE TABLE IF NOT EXISTS minifig_parts (
                 id INTEGER PRIMARY KEY,
                 set_id INTEGER NOT NULL REFERENCES sets(id) ON DELETE CASCADE,
@@ -182,6 +205,31 @@ def initialize_database():
                 fetched_at REAL NOT NULL DEFAULT 0
             );
             INSERT OR IGNORE INTO part_category_state (id, fetched_at) VALUES (1, 0);
+            CREATE TABLE IF NOT EXISTS api_scan_log (
+                scan_id TEXT PRIMARY KEY,
+                part_num TEXT NOT NULL,
+                color_id INTEGER NOT NULL DEFAULT 0,
+                quantity INTEGER NOT NULL CHECK(quantity > 0),
+                received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE IF NOT EXISTS api_unknown_parts (
+                id INTEGER PRIMARY KEY,
+                scan_id TEXT NOT NULL DEFAULT '',
+                part_guess TEXT NOT NULL DEFAULT '',
+                color_id INTEGER,
+                color_name TEXT NOT NULL DEFAULT '',
+                quantity INTEGER NOT NULL DEFAULT 1 CHECK(quantity > 0),
+                dimensions_mm TEXT NOT NULL DEFAULT '',
+                notes TEXT NOT NULL DEFAULT '',
+                photo_path TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'open'
+                    CHECK(status IN ('open', 'resolved')),
+                resolved_part_num TEXT NOT NULL DEFAULT '',
+                resolved_color_id INTEGER,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                resolved_at TEXT
+            );
+            CREATE INDEX IF NOT EXISTS idx_api_unknown_status ON api_unknown_parts(status);
             CREATE TABLE IF NOT EXISTS exchange_rate (
                 id INTEGER PRIMARY KEY CHECK(id = 1),
                 rate REAL NOT NULL DEFAULT 0,

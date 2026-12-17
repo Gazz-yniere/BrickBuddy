@@ -9,6 +9,10 @@ import urllib.parse
 
 @app.before_request
 def require_login():
+    # L'API de la machine de tri a son propre jeton (X-API-Key) : elle n'a
+    # jamais de session web, ni de cookie, ni de formulaire CSRF.
+    if request.path.startswith("/api/v1/"):
+        return None
     if request.endpoint in {"login", "login_submit", "health", "static"}:
         return None
     config_error = auth.authentication_config_error()

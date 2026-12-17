@@ -53,12 +53,66 @@ class SiteTests(SuiteTests):
         for path in ("/pieces", "/inventaire", "/manquantes"):
             page = self.client.get(path).get_data(as_text=True)
             self.assertIn('<details class="toolbar-card filters-panel"', page)
-            self.assertIn("<summary>Filtres <span class=\"collection-set-chevron\"", page)
+            self.assertIn("<summary>Filtres <span class=\"collection-set-chevron mdi mdi-chevron-down\"", page)
             self.assertNotIn('>Appliquer</button>', page)
             self.assertNotIn(">Effacer</a>", page)
         scripts = self.client.get("/static/js/core.js").get_data(as_text=True)
         self.assertIn("filter-form", scripts)
         self.assertIn("requestSubmit()", scripts)
+
+    def test_charter_unifies_the_sort_bar_on_the_three_list_screens(self):
+        for path in ("/pieces", "/inventaire", "/manquantes"):
+            page = self.client.get(path).get_data(as_text=True)
+            self.assertIn('<select name="sort">', page)
+            self.assertIn('<option value="color"', page)
+            self.assertIn('<option value="type"', page)
+        # Les puces d'origine de l'inventaire portent le tri choisi.
+        page = self.client.get("/inventaire?sort=type").get_data(as_text=True)
+        self.assertIn("sort=type&amp;origin=all", page)
+
+    def test_inventory_type_sort_groups_by_category_then_minifigs(self):
+        self.add_stock_part(
+            "3001", color_id=4, quantity=3, part_name="Brique 2 x 4",
+            color_name="Rouge", item_type="part",
+        )
+        self.add_stock_part(
+            "f1", color_id=4, quantity=1, part_name="Torso",
+            color_name="Rouge", item_type="minifig",
+        )
+        # Catégorie Rebrickable réelle : le dossier de tri porte son nom.
+        self.seed_part_category("3001", 1, "Bricks")
+        page = self.client.get("/inventaire?sort=type").get_data(as_text=True)
+        self.assertIn('<span class="group-glyph mdi mdi-package-variant" aria-hidden="true"></span>', page)
+        self.assertIn('<span class="group-glyph mdi mdi-puzzle" aria-hidden="true"></span>', page)
+        self.assertIn("<h3>Bricks</h3>", page)
+        self.assertIn("<h3>Figurines</h3>", page)
+        self.assertLess(page.index(">Brique 2 x 4<"), page.index(">Torso<"))
+        self.assertIn('data-group-word="type"', page)
+        self.assertIn("2 types", page)
+
+    def test_missing_type_sort_groups_by_category_then_minifigs(self):
+        set_id = self.add_set_and_part()
+        self.client.post(f"/sets/{set_id}/collect")
+        with legolist.database() as connection:
+            connection.executemany(
+                """
+                INSERT INTO set_parts
+                    (set_id, part_num, part_name, color_id, color_name,
+                     quantity, missing_quantity, item_type)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                [
+                    (set_id, "a", "Alpha", 4, "Rouge", 2, 2, "part"),
+                    (set_id, "f", "Torso", 4, "Rouge", 1, 1, "minifig"),
+                ],
+            )
+        # Catégorie Rebrickable réelle : le dossier de tri porte son nom.
+        self.seed_part_category("a", 1, "Bricks")
+        page = self.client.get("/manquantes?sort=type").get_data(as_text=True)
+        self.assertIn('<span class="group-glyph mdi mdi-package-variant" aria-hidden="true"></span>', page)
+        self.assertIn('<span class="group-glyph mdi mdi-puzzle" aria-hidden="true"></span>', page)
+        self.assertLess(page.index(">Alpha<"), page.index(">Torso<"))
+        self.assertIn('data-group-word="type"', page)
 
     def test_topbar_carries_the_page_intro(self):
         page = self.client.get("/pieces").get_data(as_text=True)

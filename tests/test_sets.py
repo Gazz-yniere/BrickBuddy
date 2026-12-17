@@ -45,16 +45,20 @@ class SetsTests(SuiteTests):
         complete = self.create_collected_set("75193")
         self.insert_set_part(complete, "3002", quantity=3, missing_quantity=0)
         page = self.client.get("/sets").get_data(as_text=True)
-        first = page.split(f'data-set-id="{partial}"', 1)[1].split('</summary>', 1)[0]
-        second = page.split(f'data-set-id="{complete}"', 1)[1].split('</summary>', 1)[0]
+        first = page.split(f'data-set-id="{partial}"', 1)[1].split('</article>', 1)[0]
+        second = page.split(f'data-set-id="{complete}"', 1)[1].split('</article>', 1)[0]
         self.assertIn('collection-control-follow is-primary', first)
         self.assertIn('>Rechercher</button>', first)
-        self.assertIn('collection-control-build is-primary', second)
+        # Un set complet n'a plus d'action principale : la tuile entière mène
+        # à la fiche, où la vue Notices attend derrière la bascule.
+        self.assertNotIn('is-primary', second)
         self.client.post(f"/sets/{partial}/gathering", data={"in_gathering": "1"})
         searching = self.client.get("/sets").get_data(as_text=True)
-        first = searching.split(f'data-set-id="{partial}"', 1)[1].split('</summary>', 1)[0]
+        first = searching.split(f'data-set-id="{partial}"', 1)[1].split('</article>', 1)[0]
         self.assertIn('value="0"', first)
-        self.assertIn('>Pause</button>', first)
+        # L'état « en recherche » se lit sur l'icône pause de la rangée.
+        self.assertIn('mdi mdi-pause', first)
+        self.assertIn('title="Arrêter de chercher les pièces de ce set"', first)
         self.assertIn('href="/pieces"', first)
 
     def test_collection_progress_updates_after_marking_a_piece_found(self):
@@ -76,7 +80,7 @@ class SetsTests(SuiteTests):
         after = self.client.get("/sets").get_data(as_text=True)
         self.assertIn("4 / 4 pièces", after)
         self.assertIn("Complet", after)
-        self.assertIn("collection-control-build is-primary", after)
+        self.assertNotIn("collection-control-build", after)
 
     def test_only_one_action_is_highlighted_per_set_card(self):
         incomplete = self.create_collected_set("75192")
@@ -84,43 +88,46 @@ class SetsTests(SuiteTests):
         complete = self.create_collected_set("75193")
         self.insert_set_part(complete, "3002", quantity=3, missing_quantity=0)
         page = self.client.get("/sets").get_data(as_text=True)
-        for set_id in (incomplete, complete):
-            card = page.split(f'data-set-id="{set_id}"', 1)[1].split('</summary>', 1)[0]
-            self.assertEqual(card.count("is-primary"), 1)
-            self.assertEqual(card.count("collection-control-build"), 1)
-            self.assertEqual(card.count("collection-control-follow"), 1)
+        # Un set incomplet met en avant son action de recherche ; un set
+        # complet n'a plus d'action principale (le bouton « Construire » a
+        # disparu, la vue Notices vit dans la fiche du set).
+        incomplete_card = page.split(f'data-set-id="{incomplete}"', 1)[1].split('</article>', 1)[0]
+        complete_card = page.split(f'data-set-id="{complete}"', 1)[1].split('</article>', 1)[0]
+        self.assertEqual(incomplete_card.count("is-primary"), 1)
+        self.assertEqual(complete_card.count("is-primary"), 0)
+        self.assertEqual(incomplete_card.count("collection-control-follow"), 1)
+        self.assertEqual(complete_card.count("collection-control-follow"), 1)
+        self.assertNotIn("collection-control-build", page)
         css = self.client.get("/static/css/sets.css").get_data(as_text=True)
-        # Les actions secondaires vivent dans le menu « ⋯ », plus au survol.
+        # Plus de menu « ⋯ » : chaque action secondaire est une icône directe
+        # de la rangée, stylée par .collection-row-icon.
         self.assertNotIn("collection-secondary-action", css)
         self.assertNotIn("collection-set-more", css)
-        self.assertIn(".set-menu-panel[hidden] { display: none; }", css)
+        self.assertNotIn(".set-menu-panel", css)
+        self.assertIn(".icon-button.collection-row-icon", css)
 
     def test_add_set_controls_use_the_site_button_scale(self):
         page = self.client.get("/sets").get_data(as_text=True)
-        self.assertIn('>+ Ajouter</button>', page)
-        self.assertIn('>✓ J\'ai toutes les pièces</button>', page)
+        self.assertIn('<span class="button-glyph mdi mdi-plus" aria-hidden="true"></span> Ajouter</button>', page)
+        self.assertIn('<span class="button-glyph mdi mdi-check" aria-hidden="true"></span> J\'ai toutes les pièces</button>', page)
         self.assertNotIn('collection-add-field', page)
         self.assertIn('placeholder="Ex. 10312 ou 31145-1"', page)
         css = self.client.get("/static/css/components.css").get_data(as_text=True)
-        self.assertIn('.add-form .button { height: 30px; min-height: 30px;', css)
+        self.assertIn('.add-form .button { height: var(--btn-h-sm); min-height: var(--btn-h-sm);', css)
 
-    def test_three_main_actions_have_three_distinct_colors(self):
+    def test_the_two_main_actions_have_two_distinct_colors(self):
         set_id = self.create_collected_set("75192")
         self.client.post(f"/sets/{set_id}/gathering", data={"in_gathering": "1"})
         page = self.client.get("/sets").get_data(as_text=True)
-        card = page.split(f'data-set-id="{set_id}"', 1)[1].split("</summary>", 1)[0]
+        card = page.split(f'data-set-id="{set_id}"', 1)[1].split("</article>", 1)[0]
         self.assertIn('collection-control-search-view is-primary', card)
         css = self.client.get("/static/css/sets.css").get_data(as_text=True)
-        self.assertIn(
-            ".collection-set-controls .collection-control-build.is-primary { border: 1px solid var(--found-line); color: var(--on-found); background: var(--found-color); }",
-            css,
-        )
         self.assertIn(
             ".collection-set-controls .collection-control-search-view.is-primary { border: 1px solid var(--chart-teal); color: var(--on-tone); background: var(--chart-teal); }",
             css,
         )
         self.assertIn(
-            ".collection-set-controls .collection-control-follow.is-primary .button { border: 1px solid var(--missing-color); color: var(--on-found); background: var(--missing-color); }",
+            ".collection-set-controls .collection-control-follow.is-primary .button { border: 1px solid var(--accent); color: var(--bg); background: var(--accent); }",
             css,
         )
 
@@ -128,35 +135,49 @@ class SetsTests(SuiteTests):
         set_id = self.create_collected_set("75192")
         with patch.dict("os.environ", {"REBRICKABLE_API_KEY": "test-key"}):
             page = self.client.get("/sets").get_data(as_text=True)
-        card = page.split(f'data-set-id="{set_id}"', 1)[1].split("</summary>", 1)[0]
+        card = page.split(f'data-set-id="{set_id}"', 1)[1].split("</article>", 1)[0]
         # La couche commune ajoute une roue au bouton : le glyphe doit être un
         # enfant distinct, sinon la roue et l'icône s'affichent l'une sur l'autre.
-        self.assertIn('><span class="button-glyph" aria-hidden="true">↻</span></button>', card)
-        self.assertIn('><span class="button-glyph" aria-hidden="true">+</span></button>', card)
-        self.assertIn('<span class="button-glyph" aria-hidden="true"><svg viewBox=', card)
-        self.assertNotIn(">↻</button>", card)
-        self.assertNotIn(">+</button>", card)
+        self.assertIn(
+            '><span class="button-glyph mdi mdi-content-copy" aria-hidden="true"></span></button>',
+            card,
+        )
+        self.assertIn('<span class="button-glyph mdi mdi-refresh" aria-hidden="true"></span>', card)
+        self.assertNotIn("<svg", card)
+        # « Rafraîchir l'inventaire » est une icône directe de la rangée.
+        self.assertIn("Réimporter l'inventaire du set depuis Rebrickable", card)
         css = self.client.get("/static/css/base.css").get_data(as_text=True)
         self.assertIn(".is-loading > .button-glyph { display: none; }", css)
 
-    def test_collection_secondary_actions_open_in_a_menu_on_click(self):
+    def test_collection_secondary_actions_are_direct_icons_on_the_row(self):
         set_id = self.create_collected_set("75192")
         self.insert_set_part(set_id, "3001", quantity=3, missing_quantity=1)
-        page = self.client.get("/sets").get_data(as_text=True)
-        card = page.split(f'data-set-id="{set_id}"', 1)[1].split('</summary>', 1)[0]
-        # Un bouton « ⋯ » nommé, relié à son menu, fermé au départ.
-        self.assertIn('data-set-menu-toggle aria-expanded="false"', card)
-        self.assertIn(f'aria-controls="set-menu-{set_id}"', card)
-        self.assertIn('aria-label="Plus d\'actions pour', card)
-        self.assertIn(f'id="set-menu-{set_id}" data-set-menu hidden', card)
+        with patch.dict("os.environ", {"REBRICKABLE_API_KEY": "test-key"}):
+            page = self.client.get("/sets").get_data(as_text=True)
+        card = page.split(f'data-set-id="{set_id}"', 1)[1].split("</article>", 1)[0]
+        # Plus de menu « ⋯ » : la rangée principale ne porte que la recherche
+        # et la rangée secondaire les icônes MDI directes — dont la corbeille
+        # de retrait à droite — avec titre et aria-label nommés.
+        self.assertNotIn("set-menu", card)
+        self.assertIn("set-controls-main", card)
+        self.assertIn("collection-control-remove", card)
+        self.assertIn('mdi mdi-trash-can-outline', card)
+        self.assertIn("collection-control-follow", card)
+        self.assertIn('mdi mdi-check-all', card)
+        self.assertIn('mdi mdi-open-in-new', card)
+        self.assertIn('mdi mdi-content-copy', card)
+        self.assertIn('mdi mdi-package-variant', card)
+        self.assertIn('mdi mdi-refresh', card)
+        self.assertIn('mdi mdi-calendar-month', card)
+        self.assertIn('mdi mdi-image-outline', card)
+        self.assertIn('mdi mdi-shape-outline', card)
         self.assertIn("Tout marquer comme trouvé", card)
-        self.assertIn("Construire avec la notice", card)
-        self.assertNotIn("collection-secondary-action", page)
+        # Le bouton « Construire » a disparu des tuiles : la vue Notices vit
+        # dans la fiche du set, derrière la bascule qui suit le bandeau.
+        self.assertNotIn("Construire avec la notice", card)
+        self.assertNotIn("collection-control-build", page)
         scripts = self.client.get("/static/js/core.js").get_data(as_text=True)
-        self.assertIn("[data-set-menu-toggle]", scripts)
-        self.assertIn('event.key !== "Escape"', scripts)
-        responsive = self.client.get("/static/css/responsive.css").get_data(as_text=True)
-        self.assertIn('@media (hover: none), (pointer: coarse)', responsive)
+        self.assertNotIn("data-set-menu-toggle", scripts)
 
     @patch.dict("os.environ", {"EXTERNAL_REQUESTS_ENABLED": "true"})
     def test_book_numbers_stay_stable_across_download_and_removal(self):
@@ -289,11 +310,24 @@ class SetsTests(SuiteTests):
 
         page = self.client.get("/sets").get_data(as_text=True)
         self.assertIn('class="collection-theme-list"', page)
-        self.assertIn('<summary class="collection-theme-summary">', page)
+        self.assertIn('<summary class="color-header collection-theme-summary">', page)
         self.assertIn("Creator", page)
         self.assertIn("Thème non renseigné", page)
         self.assertIn('class="set-card collection-set-card" data-set-id="1"', page)
         self.assertIn('class="set-card collection-set-card" data-set-id="2"', page)
+
+    def test_set_tile_offers_a_visible_remove_button(self):
+        # Supprimer un exemplaire reste visible à droite de la rangée des
+        # icônes : corbeille en teinte de retrait, avec sa popin de
+        # confirmation.
+        set_id = self.add_set_and_part()
+        self.client.post(f"/sets/{set_id}/collect")
+        page = self.client.get("/sets").get_data(as_text=True)
+        self.assertIn("collection-control-remove", page)
+        self.assertIn('title="Retirer cet exemplaire vendu"', page)
+        self.assertIn('mdi mdi-trash-can-outline', page)
+        self.assertIn('data-confirm-title="Retirer cet exemplaire"', page)
+        self.assertNotIn("copy-remove", page)
 
     def test_direct_collection_add_can_mark_all_parts_found_including_later_manual_parts(self):
         response = self.client.post(
@@ -627,7 +661,7 @@ class SetsTests(SuiteTests):
         self.assertIn(f'data-set-id="{first_id}"'.encode(), page)
         self.assertNotIn(f'data-set-id="{second_id}"'.encode(), page)
         inventory_page = self.client.get("/inventaire").get_data(as_text=True)
-        self.assertEqual(inventory_page.count('class="inventory-part-card"'), 1)
+        self.assertEqual(inventory_page.count('class="part-tile inventory-part-card"'), 1)
         self.assertIn('data-total="3"', inventory_page)
 
     def test_selling_a_copy_keeps_the_notice_shared_by_the_set_number(self):
@@ -714,26 +748,33 @@ class SetsTests(SuiteTests):
             [(first_set_id, 3), (second_set_id, 0)],
         )
 
-    def test_collection_sets_are_collapsible_and_missing_parts_use_step_buttons(self):
+    def test_collection_sets_are_tiles_and_missing_parts_use_step_buttons(self):
         set_id = self.add_set_and_part()
         self.client.post(f"/sets/{set_id}/collect")
         page = self.client.get("/sets")
         self.assertEqual(page.status_code, 200)
-        self.assertIn(b"<details class=\"set-card collection-set-card\"", page.data)
-        self.assertIn(b"<summary class=\"collection-set-summary\"", page.data)
-        summary_start = page.data.index(b'<summary class="collection-set-summary">')
-        summary_end = page.data.index(b"</summary>", summary_start)
-        controls_position = page.data.index(b'class="collection-set-controls"', summary_start)
-        self.assertLess(controls_position, summary_end)
-        self.assertIn(b"Rebrickable", page.data[summary_start:summary_end])
-        self.assertIn(b'<svg viewBox="0 0 24 24"', page.data[summary_start:summary_end])
-        self.assertIn(b'aria-label="Retirer', page.data[summary_start:summary_end])
-        self.assertNotIn(b">\xe2\x88\x92</button>", page.data[summary_start:summary_end])
+        # La tuile ne se déplie plus : elle entière mène à la fiche du set.
+        self.assertIn(b'<article class="set-card collection-set-card" data-set-id="1">', page.data)
+        self.assertIn(b'<a class="set-tile-link" href="/sets/1"', page.data)
+        card_start = page.data.index(b'<article class="set-card collection-set-card"')
+        card_end = page.data.index(b"</article>", card_start)
+        controls_position = page.data.index(b'class="collection-set-controls"', card_start)
+        self.assertLess(controls_position, card_end)
+        self.assertIn(b"Rebrickable", page.data[card_start:card_end])
+        # Icônes MDI directes sur la rangée, plus de menu « ⋯ » ni de SVG.
+        self.assertIn(b'mdi mdi-open-in-new', page.data[card_start:card_end])
+        self.assertNotIn(b"set-menu-toggle", page.data[card_start:card_end])
+        self.assertNotIn(b"<svg", page.data[card_start:card_end])
+        # Le retrait reste sur la rangée, en icône danger avec son étiquette.
+        self.assertIn(b"collection-control-remove", page.data[card_start:card_end])
+        self.assertIn(b'title="Retirer cet exemplaire vendu"', page.data[card_start:card_end])
+        self.assertNotIn(b">\xe2\x88\x92</button>", page.data[card_start:card_end])
         self.assertNotIn(b"collection-set-actions", page.data)
+        self.assertNotIn(b"data-set-parts", page.data)
         fragment = self.client.get(f"/sets/{set_id}/pieces").data
         self.assertIn(b"set-status-form collection-part-controls", fragment)
-        self.assertIn(b'class="collection-part-card', fragment)
-        self.assertIn(b"collection-part-image", fragment)
+        self.assertIn(b'class="part-tile collection-part-card', fragment)
+        self.assertIn(b"part-image", fragment)
         self.assertIn(b"Marquer une pi", fragment)
         self.assertNotIn(b'name="missing_quantity"', fragment)
 
@@ -934,19 +975,40 @@ class SetsTests(SuiteTests):
         download.assert_not_called()
         self.assertEqual(saved, [])
 
-    def test_set_parts_are_loaded_when_the_card_is_opened(self):
+    def test_set_tile_links_to_a_detail_page_which_holds_the_pieces(self):
         set_id = self.add_set_and_part()
         self.client.post(f"/sets/{set_id}/collect")
         page = self.client.get("/sets").get_data(as_text=True)
-        self.assertIn(f'data-set-parts-url="/sets/{set_id}/pieces"', page)
-        self.assertIn("Chargement des pièces…", page)
+        self.assertIn(f'<a class="set-tile-link" href="/sets/{set_id}"', page)
         self.assertNotIn("set-status-form", page)
+
+        detail = self.client.get(f"/sets/{set_id}")
+        self.assertEqual(detail.status_code, 200)
+        self.assertIn(b"set-status-form", detail.data)
+        self.assertIn(b"/sets/1/parts", detail.data)
+        self.assertEqual(self.client.get("/sets/99999").status_code, 404)
 
         fragment = self.client.get(f"/sets/{set_id}/pieces")
         self.assertEqual(fragment.status_code, 200)
         self.assertIn(b"set-status-form", fragment.data)
-        self.assertIn(b"/sets/1/parts", fragment.data)
         self.assertEqual(self.client.get("/sets/99999/pieces").status_code, 404)
+
+    def test_set_parts_view_puts_found_parts_after_the_ones_to_find(self):
+        # Comme « Pièces à réunir » : au tri couleur, les pièces déjà trouvées
+        # (grisées) glissent en fin de dossier, l'ordre du tri défini survit
+        # dans chaque bloc ; au tri type, aucune pièce ne quitte son rang.
+        set_id = self.add_set_and_part()
+        self.client.post(f"/sets/{set_id}/collect")
+        self.insert_set_part(set_id, "3000", quantity=2, missing_quantity=0)
+        self.insert_set_part(set_id, "3002", quantity=1, missing_quantity=1)
+        page = self.client.get(f"/sets/{set_id}/pieces").get_data(as_text=True)
+        self.assertLess(page.index("3001"), page.index("3002"))
+        self.assertLess(page.index("3002"), page.index("3000"))
+        self.assertIn("collection-part-card part-done", page)
+        typed = self.client.get(
+            f"/sets/{set_id}/pieces?bag_sort=type"
+        ).get_data(as_text=True)
+        self.assertLess(typed.index("3000"), typed.index("3001"))
 
     def test_set_piece_can_be_marked_all_found_in_one_ajax_action(self):
         set_id = self.add_set_and_part()
@@ -1072,8 +1134,8 @@ class SetsTests(SuiteTests):
         self.client.post(f"/sets/{set_id}/collect")
         # Aucune notice enregistrée : la pastille le dit, sans ouvrir la carte.
         empty = self.client.get("/sets").get_data(as_text=True)
-        self.assertIn('class="set-instructions is-empty"', empty)
-        self.assertIn("Pas de notice", empty)
+        self.assertIn('class="set-tile-badge is-notices is-empty"', empty)
+        self.assertIn("Aucune notice enregistrée", empty)
         self.client.post(
             f"/sets/{set_id}/notices",
             data={"csrf_token": "test-csrf-token", "notice": (io.BytesIO(b"%PDF-1.4\n%%EOF"), "guide.pdf")},
@@ -1089,4 +1151,4 @@ class SetsTests(SuiteTests):
             data={"csrf_token": "test-csrf-token"},
         )
         # La dernière notice retirée : la pastille revient en état vide.
-        self.assertIn("Pas de notice", self.client.get("/sets").get_data(as_text=True))
+        self.assertIn("Aucune notice enregistrée", self.client.get("/sets").get_data(as_text=True))
